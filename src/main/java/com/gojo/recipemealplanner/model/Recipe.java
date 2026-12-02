@@ -1,6 +1,7 @@
 package com.gojo.recipemealplanner.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 
 @Entity
@@ -11,6 +12,10 @@ public class Recipe {
     private Long id;
 
     private String name;
+
+    @Column(length = 500)
+    private String nameHindi;
+
     private String dietPref;
     private String cuisine;
     private Integer prepTime;
@@ -18,11 +23,20 @@ public class Recipe {
     private Integer calories;
     private String macros;
 
-    @Column(length = 1000)
+    @Column(length = 1500)
+    private String imageUrl;
+
+    @Column(length = 2500)
     private String ingredients;
 
-    @Column(length = 2000)
+    @Column(length = 2500)
+    private String ingredientsHindi;
+
+    @Column(length = 4000)
     private String instructions;
+
+    @Column(length = 4000)
+    private String instructionsHindi;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
@@ -30,6 +44,24 @@ public class Recipe {
     private User user;
 
     public Recipe() {
+    }
+
+    public Recipe(String name, String nameHindi, String dietPref, String cuisine, Integer prepTime,
+                  String mealType, Integer calories, String macros, String imageUrl,
+                  String ingredients, String ingredientsHindi, String instructions, String instructionsHindi) {
+        this.name = name;
+        this.nameHindi = nameHindi;
+        this.dietPref = dietPref;
+        this.cuisine = cuisine;
+        this.prepTime = prepTime;
+        this.mealType = mealType;
+        this.calories = calories;
+        this.macros = macros;
+        this.imageUrl = imageUrl;
+        this.ingredients = ingredients;
+        this.ingredientsHindi = ingredientsHindi;
+        this.instructions = instructions;
+        this.instructionsHindi = instructionsHindi;
     }
 
     public Long getId() {
@@ -46,6 +78,14 @@ public class Recipe {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public String getNameHindi() {
+        return nameHindi;
+    }
+
+    public void setNameHindi(String nameHindi) {
+        this.nameHindi = nameHindi;
     }
 
     public String getDietPref() {
@@ -96,12 +136,28 @@ public class Recipe {
         this.macros = macros;
     }
 
+    public String getImageUrl() {
+        return imageUrl;
+    }
+
+    public void setImageUrl(String imageUrl) {
+        this.imageUrl = imageUrl;
+    }
+
     public String getIngredients() {
         return ingredients;
     }
 
     public void setIngredients(String ingredients) {
         this.ingredients = ingredients;
+    }
+
+    public String getIngredientsHindi() {
+        return ingredientsHindi;
+    }
+
+    public void setIngredientsHindi(String ingredientsHindi) {
+        this.ingredientsHindi = ingredientsHindi;
     }
 
     public String getInstructions() {
@@ -112,11 +168,24 @@ public class Recipe {
         this.instructions = instructions;
     }
 
+    public String getInstructionsHindi() {
+        return instructionsHindi;
+    }
+
+    public void setInstructionsHindi(String instructionsHindi) {
+        this.instructionsHindi = instructionsHindi;
+    }
+
     public User getUser() {
         return user;
     }
 
     public void setUser(User user) {
         this.user = user;
+    }
+
+    @JsonProperty("isCustom")
+    public boolean isCustom() {
+        return this.user != null;
     }
 }

@@ -5,21 +5,51 @@
 
 const RECIPES_API = '/api/recipes';
 const PLANS_API = '/api/plans';
+const AUTH_API = '/api/auth';
 
 let recipes = [];
 let weeklyPlans = [];
+let currentUser = null; // { id, username, email } – populated from /api/auth/me
 
 let timerInterval = null;
 let timerSeconds = 0;
 let currentRecipePrepTime = 0;
 let currentSpeakingBtn = null;
+let globalAppLang = localStorage.getItem("app_lang") || 'en';
+
+function setAppLanguage(lang) {
+    globalAppLang = lang;
+    localStorage.setItem("app_lang", lang);
+
+    const btnEn = document.getElementById("globalLangEn");
+    const btnHi = document.getElementById("globalLangHi");
+    if (btnEn && btnHi) {
+        if (lang === 'hi') {
+            btnHi.classList.add("active");
+            btnEn.classList.remove("active");
+        } else {
+            btnEn.classList.add("active");
+            btnHi.classList.remove("active");
+        }
+    }
+
+    const searchInput = document.getElementById("searchInput");
+    if (searchInput) {
+        searchInput.placeholder = (lang === 'hi') 
+            ? "रेसिपी, व्यंजन (Cuisine) या सामग्री खोजें..." 
+            : "Search saved recipes by name, cuisine, or ingredients...";
+    }
+
+    renderRecipes();
+}
 
 // =============================================================================
 // INITIALIZATION
 // =============================================================================
 
-document.addEventListener("DOMContentLoaded", () => {
-    initAuthStatus();
+document.addEventListener("DOMContentLoaded", async () => {
+    await initAuthStatus();
+    setAppLanguage(globalAppLang);
     fetchRecipes();
     fetchPlans();
 
@@ -82,30 +112,39 @@ function showToast(message, type = 'info') {
 }
 
 // =============================================================================
-// AUTHENTICATION STATE & NAVIGATION
+// AUTHENTICATION STATE & NAVIGATION (Session-Based)
 // =============================================================================
 
-function initAuthStatus() {
+async function initAuthStatus() {
     const authNav = document.getElementById("authNavArea");
     if (!authNav) return;
 
     try {
-        const storedUser = localStorage.getItem("user");
-        if (storedUser) {
-            const userData = JSON.parse(storedUser);
-            const displayName = userData.username || 'User';
-            const displayEmail = userData.email || '';
+        const res = await fetch(`${AUTH_API}/me`, { credentials: 'include' });
+        if (!res.ok) throw new Error("Not authenticated");
+        const data = await res.json();
+
+        if (data.authenticated) {
+            currentUser = { id: data.id, username: data.username, email: data.email };
+            const displayName = currentUser.username || 'User';
+            const displayEmail = (currentUser.email && !currentUser.email.endsWith('@local')) ? `(${escapeHtml(currentUser.email)})` : '';
+
             authNav.innerHTML = `
-                <div class="user-profile-badge" title="${escapeHtml(displayName)} ${displayEmail ? '(' + escapeHtml(displayEmail) + ')' : ''}">
+                <div class="user-profile-badge" title="${escapeHtml(displayName)} ${displayEmail}">
                     <span class="material-symbols-outlined" style="color:#4285F4; font-size:1.15rem;" aria-hidden="true">account_circle</span>
                     <span class="user-name-display">${escapeHtml(displayName)}</span>
                 </div>
+                <button type="button" onclick="openAccountModal()" class="auth-nav-link" aria-label="Account details" title="My Account">
+                    <span class="material-symbols-outlined" aria-hidden="true">manage_accounts</span>
+                    <span>Account</span>
+                </button>
                 <button type="button" onclick="handleLogout()" class="auth-nav-link" aria-label="Sign out of account" title="Sign Out">
                     <span class="material-symbols-outlined" aria-hidden="true">logout</span>
                     <span>Sign Out</span>
                 </button>
             `;
         } else {
+            currentUser = null;
             authNav.innerHTML = `
                 <a href="login.html" class="auth-nav-link" aria-label="Sign in to your account">
                     <span class="material-symbols-outlined" aria-hidden="true">login</span>
@@ -114,14 +153,121 @@ function initAuthStatus() {
             `;
         }
     } catch (e) {
-        console.error("Auth state parse error:", e);
+        currentUser = null;
+        if (authNav) {
+            authNav.innerHTML = `
+                <a href="login.html" class="auth-nav-link" aria-label="Sign in to your account">
+                    <span class="material-symbols-outlined" aria-hidden="true">login</span>
+                    <span>Sign In</span>
+                </a>
+            `;
+        }
     }
 }
 
-function handleLogout() {
-    localStorage.removeItem("user");
-    initAuthStatus();
+async function handleLogout() {
+    try {
+        await fetch(`${AUTH_API}/logout`, { method: 'POST', credentials: 'include' });
+    } catch (_) {}
+    currentUser = null;
+    recipes = [];
+    weeklyPlans = [];
+    await initAuthStatus();
+    await fetchRecipes();
+    renderPlanner();
     showToast("Signed out successfully.", "info");
+}
+
+// =============================================================================
+// ACCOUNT DETAILS MODAL (Change Password & Delete Account)
+// =============================================================================
+
+function openAccountModal() {
+    const dialog = document.getElementById('accountDialog');
+    if (!dialog) return;
+    ['accCurrentPwd', 'accNewPwd', 'accDelPwd'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+    });
+    const changeMsg = document.getElementById('accChangeMsg');
+    const delMsg = document.getElementById('accDelMsg');
+    if (changeMsg) changeMsg.textContent = '';
+    if (delMsg) delMsg.textContent = '';
+    const unEl = document.getElementById('accUsername');
+    const emEl = document.getElementById('accEmail');
+    if (currentUser) {
+        if (unEl) unEl.textContent = currentUser.username || '-';
+        if (emEl) emEl.textContent = (currentUser.email && !currentUser.email.endsWith('@local')) ? currentUser.email : '-';
+    }
+    dialog.showModal();
+}
+
+function closeAccountModal() {
+    const dialog = document.getElementById('accountDialog');
+    if (dialog) dialog.close();
+}
+
+async function handleChangePassword(e) {
+    e.preventDefault();
+    const msgEl = document.getElementById('accChangeMsg');
+    const currentPwd = document.getElementById('accCurrentPwd').value;
+    const newPwd = document.getElementById('accNewPwd').value;
+
+    if (!currentPwd || !newPwd) {
+        if (msgEl) { msgEl.textContent = 'Both fields are required.'; msgEl.className = 'acc-msg acc-msg-error'; }
+        return;
+    }
+
+    try {
+        const res = await fetch(`${AUTH_API}/change-password`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ currentPassword: currentPwd, newPassword: newPwd })
+        });
+        const data = await res.json();
+        if (res.ok) {
+            if (msgEl) { msgEl.textContent = data.message || 'Password changed!'; msgEl.className = 'acc-msg acc-msg-success'; }
+            document.getElementById('accCurrentPwd').value = '';
+            document.getElementById('accNewPwd').value = '';
+        } else {
+            if (msgEl) { msgEl.textContent = data.message || 'Failed to change password.'; msgEl.className = 'acc-msg acc-msg-error'; }
+        }
+    } catch (_) {
+        if (msgEl) { msgEl.textContent = 'Network error.'; msgEl.className = 'acc-msg acc-msg-error'; }
+    }
+}
+
+async function handleDeleteAccount(e) {
+    e.preventDefault();
+    const msgEl = document.getElementById('accDelMsg');
+    const pwd = document.getElementById('accDelPwd').value;
+
+    if (!pwd) {
+        if (msgEl) { msgEl.textContent = 'Enter your password to confirm deletion.'; msgEl.className = 'acc-msg acc-msg-error'; }
+        return;
+    }
+
+    if (!confirm('Are you absolutely sure? This will permanently delete your account, all your saved recipes, and your weekly plans. This cannot be undone.')) return;
+
+    try {
+        const res = await fetch(`${AUTH_API}/account`, {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ password: pwd })
+        });
+        const data = await res.json();
+        if (res.ok) {
+            closeAccountModal();
+            showToast("Account deleted. Goodbye!", "info");
+            setTimeout(() => { window.location.href = 'login.html'; }, 1500);
+        } else {
+            if (msgEl) { msgEl.textContent = data.message || 'Failed to delete account.'; msgEl.className = 'acc-msg acc-msg-error'; }
+        }
+    } catch (_) {
+        if (msgEl) { msgEl.textContent = 'Network error.'; msgEl.className = 'acc-msg acc-msg-error'; }
+    }
 }
 
 // =============================================================================
@@ -154,7 +300,7 @@ function switchTab(tab, event) {
 
 async function fetchRecipes() {
     try {
-        const response = await fetch(RECIPES_API);
+        const response = await fetch(RECIPES_API, { credentials: 'include' });
         if (response.ok) {
             recipes = await response.json();
             renderRecipes(recipes);
@@ -185,6 +331,12 @@ function populatePlanSelect() {
 document.getElementById("recipeForm").addEventListener("submit", async function(e) {
     e.preventDefault();
 
+    if (!currentUser) {
+        showToast("Please sign in to save your own recipes.", "error");
+        setTimeout(() => { window.location.href = 'login.html'; }, 1500);
+        return;
+    }
+
     const rawPrepTime = parseInt(document.getElementById("prepTime").value, 10);
     if (isNaN(rawPrepTime) || rawPrepTime <= 0) {
         showToast("Prep time must be a valid number greater than 0!", "error");
@@ -197,6 +349,9 @@ document.getElementById("recipeForm").addEventListener("submit", async function(
         return;
     }
 
+    const imageUrl = document.getElementById("recipeImageUrl") ? document.getElementById("recipeImageUrl").value.trim() : "";
+    const instructionsHindi = document.getElementById("instructionsHindi") ? document.getElementById("instructionsHindi").value.trim() : "";
+
     const newRecipe = {
         name: document.getElementById("recipeName").value.trim(),
         dietPref: document.getElementById("dietPref").value,
@@ -205,14 +360,17 @@ document.getElementById("recipeForm").addEventListener("submit", async function(
         mealType: document.getElementById("mealType").value,
         calories: rawCalories,
         macros: document.getElementById("macros").value.trim() || "N/A",
+        imageUrl: imageUrl,
         ingredients: document.getElementById("ingredients").value.trim(),
-        instructions: document.getElementById("instructions").value.trim()
+        instructions: document.getElementById("instructions").value.trim(),
+        instructionsHindi: instructionsHindi
     };
 
     try {
         const response = await fetch(RECIPES_API, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
             body: JSON.stringify(newRecipe)
         });
 
@@ -234,30 +392,65 @@ document.getElementById("recipeForm").addEventListener("submit", async function(
 function renderRecipes(list = recipes) {
     const grid = document.getElementById("recipeCards");
     const countBadge = document.getElementById("recipeCountBadge");
+    const isHi = (globalAppLang === 'hi');
 
     if (countBadge) {
-        countBadge.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">menu_book</span> ${list.length} ${list.length === 1 ? 'Recipe' : 'Recipes'}`;
+        const countText = isHi ? `${list.length} रेसिपी` : `${list.length} ${list.length === 1 ? 'Recipe' : 'Recipes'}`;
+        countBadge.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">menu_book</span> ${countText}`;
     }
 
     if (!grid) return;
     grid.innerHTML = "";
 
     if (list.length === 0) {
-        grid.innerHTML = `<p style="color:var(--text-muted); grid-column: 1/-1; text-align: center; padding: 40px 0; font-size: 0.95rem;">No recipes match the search or filter criteria. Add a new recipe above or clear filters.</p>`;
+        const noMatchMsg = isHi
+            ? "खोज या फ़िल्टर से मेल खाती कोई रेसिपी नहीं मिली। कृपया कोई अन्य शब्द खोजें।"
+            : "No recipes match the search or filter criteria. Add a new recipe above or clear filters.";
+        grid.innerHTML = `<p style="color:var(--text-muted); grid-column: 1/-1; text-align: center; padding: 40px 0; font-size: 0.95rem;">${noMatchMsg}</p>`;
         return;
     }
 
+    const defaultPlaceholder = "https://images.unsplash.com/photo-1495521821757-a1efb6729352?auto=format&fit=crop&w=600&q=80";
+
     list.forEach(r => {
+        const recipeImg = (r.imageUrl && r.imageUrl.trim()) ? r.imageUrl.trim() : defaultPlaceholder;
+        
+        const displayName = isHi ? (r.nameHindi || r.name) : r.name;
+        const subName = isHi ? (r.nameHindi ? r.name : '') : (r.nameHindi || '');
+        const displayIngredients = isHi ? (r.ingredientsHindi || r.ingredients) : r.ingredients;
+        
+        let dietLabel = r.dietPref || 'Veg';
+        if (isHi) {
+            if (r.dietPref === 'Non-Veg') dietLabel = 'मांसाहारी';
+            else if (r.dietPref === 'Vegan') dietLabel = 'वीगन';
+            else dietLabel = 'शाकाहारी';
+        }
+
+        let mealLabel = r.mealType || 'Meal';
+        if (isHi) {
+            if (r.mealType === 'Breakfast') mealLabel = 'नाश्ता';
+            else if (r.mealType === 'Lunch') mealLabel = 'दोपहर भोजन';
+            else if (r.mealType === 'Dinner') mealLabel = 'रात का भोजन';
+            else mealLabel = 'स्नैक';
+        }
+
+        const ingLabel = isHi ? 'सामग्री:' : 'Ingredients:';
+        const startCookText = isHi ? 'पकाना शुरू करें' : 'Start Cooking';
+
         grid.innerHTML += `
             <div class="recipe-card" id="recipe-card-${r.id}">
-                <div class="recipe-card-header">
-                    <span class="cuisine-tag"><span class="material-symbols-outlined" aria-hidden="true">restaurant</span> ${escapeHtml(r.cuisine || 'Classic')}</span>
-                    <span class="meal-tag">${escapeHtml(r.mealType || 'Meal')}</span>
+                <div class="recipe-card-media">
+                    <img src="${escapeHtml(recipeImg)}" alt="${escapeHtml(displayName)}" class="recipe-card-img" loading="lazy" onerror="this.onerror=null; this.src='${defaultPlaceholder}';">
+                    <div class="recipe-card-media-overlay">
+                        <span class="cuisine-tag"><span class="material-symbols-outlined" aria-hidden="true">restaurant</span> ${escapeHtml(r.cuisine || 'Classic')}</span>
+                        <span class="meal-tag">${escapeHtml(mealLabel)}</span>
+                    </div>
                 </div>
                 <div class="recipe-content">
-                    <h3 class="recipe-title">${escapeHtml(r.name)}</h3>
+                    <h3 class="recipe-title" style="margin-bottom: 2px;">${escapeHtml(displayName)}</h3>
+                    ${subName ? `<span style="font-size:0.83rem; color:var(--text-muted); font-weight:500; margin-bottom:8px; display:block;">${escapeHtml(subName)}</span>` : ''}
                     <div class="badges-row">
-                        <span class="badge badge-diet">${escapeHtml(r.dietPref || 'Veg')}</span>
+                        <span class="badge badge-diet">${escapeHtml(dietLabel)}</span>
                         <span class="badge badge-time"><span class="material-symbols-outlined" aria-hidden="true">schedule</span> ${r.prepTime || 0} min</span>
                         <span class="badge badge-cal"><span class="material-symbols-outlined" aria-hidden="true">local_fire_department</span> ${r.calories || 0} kcal</span>
                     </div>
@@ -265,18 +458,21 @@ function renderRecipes(list = recipes) {
                         <strong>Macros:</strong> ${escapeHtml(r.macros || 'P: N/A, C: N/A, F: N/A')}
                     </div>
                     <p class="recipe-ingredients-preview">
-                        <strong>Ingredients:</strong> ${escapeHtml(r.ingredients)}
+                        <strong>${ingLabel}</strong> ${escapeHtml(displayIngredients)}
                     </p>
                     <div class="recipe-actions">
                         <button type="button" class="btn-submit btn-primary" style="padding: 9px 18px; font-size: 0.86rem; flex: 1;" onclick="openCookMode(${r.id})">
-                            <span class="material-symbols-outlined" aria-hidden="true">skillet</span> <span>Start Cooking</span>
+                            <span class="material-symbols-outlined" aria-hidden="true">skillet</span> <span>${startCookText}</span>
                         </button>
-                        <button type="button" class="btn-submit btn-secondary btn-sm" aria-label="View Recipe Details for ${escapeHtml(r.name)}" title="Highlight Recipe" onclick="navigateToRecipe(${r.id})">
+                        <button type="button" class="btn-submit btn-secondary btn-sm" aria-label="View Recipe Details for ${escapeHtml(displayName)}" title="Highlight Recipe" onclick="navigateToRecipe(${r.id})">
                             <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
                         </button>
-                        <button type="button" class="btn-submit btn-danger btn-sm" aria-label="Delete Recipe ${escapeHtml(r.name)}" title="Delete Recipe" onclick="deleteRecipe(${r.id})">
-                            <span class="material-symbols-outlined" aria-hidden="true">delete</span>
-                        </button>
+                        ${r.isCustom
+                            ? `<button type="button" class="btn-submit btn-danger btn-sm" aria-label="Delete Recipe ${escapeHtml(displayName)}" title="Delete Recipe" onclick="deleteRecipe(${r.id})">
+                                   <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                               </button>`
+                            : `<span class="badge-starter" title="Built-in starter recipe (cannot be deleted)">Built-in</span>`
+                        }
                     </div>
                 </div>
             </div>
@@ -305,7 +501,7 @@ function navigateToRecipe(recipeId) {
     }, 100);
 }
 
-// Filter recipes by Name, Cuisine, Ingredients, and Dietary Preference
+// Filter recipes by Name (English and Hindi), Cuisine, Ingredients, and Dietary Preference
 function filterRecipes() {
     const searchInput = document.getElementById("searchInput");
     const dietSelect = document.getElementById("filterDiet");
@@ -313,9 +509,9 @@ function filterRecipes() {
     const diet = dietSelect ? dietSelect.value : 'All';
 
     const filtered = recipes.filter(r => {
-        const matchesName = r.name && r.name.toLowerCase().includes(query);
+        const matchesName = (r.name && r.name.toLowerCase().includes(query)) || (r.nameHindi && r.nameHindi.toLowerCase().includes(query));
         const matchesCuisine = r.cuisine && r.cuisine.toLowerCase().includes(query);
-        const matchesIngredients = r.ingredients && r.ingredients.toLowerCase().includes(query);
+        const matchesIngredients = (r.ingredients && r.ingredients.toLowerCase().includes(query)) || (r.ingredientsHindi && r.ingredientsHindi.toLowerCase().includes(query));
         const matchesDiet = (diet === "All") || (r.dietPref === diet);
         return (!query || matchesName || matchesCuisine || matchesIngredients) && matchesDiet;
     });
@@ -325,16 +521,25 @@ function filterRecipes() {
 
 // Delete recipe and its references
 async function deleteRecipe(id) {
+    if (!currentUser) {
+        showToast("Please sign in to delete your recipes.", "error");
+        return;
+    }
     if (!confirm("Are you sure you want to delete this recipe? Associated scheduled meals will also be removed.")) return;
 
     try {
-        const response = await fetch(`${RECIPES_API}/${id}`, { method: 'DELETE' });
+        const response = await fetch(`${RECIPES_API}/${id}`, { method: 'DELETE', credentials: 'include' });
         if (response.ok) {
             showToast("Recipe deleted successfully.", "info");
             await fetchRecipes();
             await fetchPlans();
         } else {
-            showToast("Failed to delete recipe.", "error");
+            let errMsg = "Failed to delete recipe.";
+            try {
+                const data = await response.json();
+                if (data.message) errMsg = data.message;
+            } catch (_) {}
+            showToast(errMsg, "error");
         }
     } catch (error) {
         console.error("Error deleting recipe:", error);
@@ -343,56 +548,127 @@ async function deleteRecipe(id) {
 }
 
 // =============================================================================
-// COOKING MODE & STEP AUDIO
+// COOKING MODE & MULTI-LANGUAGE STEP AUDIO (ENGLISH & HINDI)
 // =============================================================================
+
+let currentCookingRecipe = null;
+let currentCookingLang = 'en'; // 'en' or 'hi'
+let isSpeakingAll = false;
+let speakAllIndex = 0;
+let currentStepsList = [];
+
+function setCookingLanguage(lang) {
+    if (currentCookingLang === lang) return;
+    currentCookingLang = lang;
+    stopSpeech();
+
+    const btnEn = document.getElementById("langBtnEn");
+    const btnHi = document.getElementById("langBtnHi");
+
+    if (lang === 'hi') {
+        if (btnHi) {
+            btnHi.className = "btn-submit btn-primary btn-sm active";
+        }
+        if (btnEn) {
+            btnEn.className = "btn-submit btn-secondary btn-sm";
+        }
+        const heading = document.getElementById("cookingStepsHeading");
+        if (heading) heading.innerText = "पकाने के निर्देश (Cooking Steps):";
+        const allText = document.getElementById("speakAllText");
+        if (allText) allText.innerText = "पूरे स्टेप्स सुनें";
+    } else {
+        if (btnEn) {
+            btnEn.className = "btn-submit btn-primary btn-sm active";
+        }
+        if (btnHi) {
+            btnHi.className = "btn-submit btn-secondary btn-sm";
+        }
+        const heading = document.getElementById("cookingStepsHeading");
+        if (heading) heading.innerText = "Cooking Steps:";
+        const allText = document.getElementById("speakAllText");
+        if (allText) allText.innerText = "Listen All Steps";
+    }
+
+    if (currentCookingRecipe) {
+        renderModalSteps(currentCookingRecipe);
+    }
+}
 
 function openCookMode(id) {
     const r = recipes.find(x => x.id === id);
     if (!r) return;
 
+    currentCookingRecipe = r;
+    stopSpeech();
+
+    const defaultPlaceholder = "https://images.unsplash.com/photo-1495521821757-a1efb6729352?auto=format&fit=crop&w=600&q=80";
+    const modalImg = document.getElementById("modalRecipeImg");
+    if (modalImg) {
+        modalImg.src = (r.imageUrl && r.imageUrl.trim()) ? r.imageUrl.trim() : defaultPlaceholder;
+        modalImg.alt = r.name;
+    }
+
+    const titleEn = r.name;
+    const titleHi = r.nameHindi ? ` (${r.nameHindi})` : '';
+
     document.getElementById("modalRecipeTitle").innerHTML = `
         <span class="material-symbols-outlined" style="color: var(--btn-primary-bg);" aria-hidden="true">skillet</span>
-        <span>${escapeHtml(r.name)}</span>
+        <span>${escapeHtml(titleEn + titleHi)}</span>
     `;
 
     currentRecipePrepTime = (r.prepTime && r.prepTime > 0 ? r.prepTime : 10) * 60;
     timerSeconds = currentRecipePrepTime;
     updateTimerDisplay();
 
+    // Default cooking speech language to match active app language
+    setCookingLanguage(globalAppLang || 'en');
+
     const timerBtn = document.getElementById("timerToggleBtn");
     if (timerBtn) {
         timerBtn.innerHTML = '<span class="material-symbols-outlined" id="timerToggleIcon" aria-hidden="true">play_arrow</span> <span id="timerToggleText">Start Timer</span>';
     }
 
-    const stepsContainer = document.getElementById("modalSteps");
+    renderModalSteps(r);
+    document.getElementById("cookingModal").style.display = "flex";
+}
 
-    // Intelligent step parsing: handles newlines, numbered lists, and period-separated sentences
+function renderModalSteps(r) {
+    const stepsContainer = document.getElementById("modalSteps");
+    if (!stepsContainer) return;
+
+    let rawText = (currentCookingLang === 'hi') ? (r.instructionsHindi || r.instructions) : r.instructions;
+
     let steps = [];
-    if (r.instructions) {
-        if (r.instructions.includes('\n')) {
-            steps = r.instructions.split(/\r?\n/).map(s => s.replace(/^\d+[\.\)]\s*/, '').trim()).filter(Boolean);
+    if (rawText) {
+        if (rawText.includes('\n')) {
+            steps = rawText.split(/\r?\n/).map(s => s.replace(/^\d+[\.\)]\s*/, '').trim()).filter(Boolean);
         } else {
-            steps = r.instructions.split(/(?<=[a-zA-Z\)])\.\s+/).map(s => s.trim().replace(/\.$/, '')).filter(Boolean);
+            // Split by period or Hindi danda (।)
+            steps = rawText.split(/(?<=[a-zA-Z\)।])\s+/).map(s => s.trim().replace(/[\.।]$/, '')).filter(Boolean);
         }
     }
 
+    currentStepsList = steps;
+
     if (steps.length === 0) {
         stepsContainer.innerHTML = `<p style="color:var(--text-muted); padding:10px 0;">No instructions recorded for this recipe.</p>`;
-    } else {
-        stepsContainer.innerHTML = steps.map((step, idx) => {
-            const encodedStep = encodeURIComponent(step);
-            return `
-                <div class="step-item">
-                    <span><strong>Step ${idx+1}:</strong> ${escapeHtml(step)}</span>
-                    <button type="button" class="btn-submit btn-secondary btn-sm" style="white-space:nowrap;" data-step="${encodedStep}" onclick="toggleSpeakStep(decodeURIComponent(this.dataset.step), this)">
-                        <span class="material-symbols-outlined" aria-hidden="true">volume_up</span> <span>Listen</span>
-                    </button>
-                </div>
-            `;
-        }).join('');
+        return;
     }
 
-    document.getElementById("cookingModal").style.display = "flex";
+    const listenLabel = currentCookingLang === 'hi' ? 'सुनें' : 'Listen';
+
+    stepsContainer.innerHTML = steps.map((step, idx) => {
+        const encodedStep = encodeURIComponent(step);
+        const stepNumLabel = currentCookingLang === 'hi' ? `स्टेप ${idx + 1}:` : `Step ${idx + 1}:`;
+        return `
+            <div class="step-item" id="step-item-${idx}">
+                <span><strong>${stepNumLabel}</strong> ${escapeHtml(step)}</span>
+                <button type="button" class="btn-submit btn-secondary btn-sm speak-step-btn" style="white-space:nowrap;" data-step="${encodedStep}" data-idx="${idx}" onclick="toggleSpeakStep(decodeURIComponent(this.dataset.step), this, currentCookingLang)">
+                    <span class="material-symbols-outlined" aria-hidden="true">volume_up</span> <span>${listenLabel}</span>
+                </button>
+            </div>
+        `;
+    }).join('');
 }
 
 function closeModal() {
@@ -405,16 +681,36 @@ function closeModal() {
 }
 
 function stopSpeech() {
+    isSpeakingAll = false;
     if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
     }
+    const listenLabel = currentCookingLang === 'hi' ? 'सुनें' : 'Listen';
     if (currentSpeakingBtn) {
-        currentSpeakingBtn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">volume_up</span> <span>Listen</span>';
+        currentSpeakingBtn.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">volume_up</span> <span>${listenLabel}</span>`;
         currentSpeakingBtn = null;
     }
+    const speakAllBtn = document.getElementById("speakAllBtn");
+    if (speakAllBtn) {
+        const allText = currentCookingLang === 'hi' ? 'पूरे स्टेप्स सुनें' : 'Listen All Steps';
+        speakAllBtn.innerHTML = `<span class="material-symbols-outlined" id="speakAllIcon" aria-hidden="true">volume_up</span> <span id="speakAllText">${allText}</span>`;
+        speakAllBtn.classList.remove("btn-primary");
+        speakAllBtn.classList.add("btn-secondary");
+    }
+    document.querySelectorAll(".step-item").forEach(el => el.classList.remove("step-active"));
 }
 
-function toggleSpeakStep(text, btn) {
+function getVoiceForLang(langCode) {
+    if (!('speechSynthesis' in window)) return null;
+    const voices = window.speechSynthesis.getVoices();
+    if (langCode === 'hi') {
+        return voices.find(v => v.lang.toLowerCase().startsWith('hi') || v.name.toLowerCase().includes('hindi')) || null;
+    }
+    return voices.find(v => v.lang.toLowerCase().startsWith('en') && (v.name.includes('Natural') || v.name.includes('Google') || v.default)) ||
+           voices.find(v => v.lang.toLowerCase().startsWith('en')) || null;
+}
+
+function toggleSpeakStep(text, btn, lang = currentCookingLang) {
     if (!('speechSynthesis' in window)) {
         showToast("Text-to-speech is not supported by your browser.", "error");
         return;
@@ -431,24 +727,39 @@ function toggleSpeakStep(text, btn) {
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.rate = 0.95;
         utterance.pitch = 1.0;
+        utterance.lang = lang === 'hi' ? 'hi-IN' : 'en-US';
+
+        const voice = getVoiceForLang(lang);
+        if (voice) {
+            utterance.voice = voice;
+        }
 
         currentSpeakingBtn = btn;
         if (btn) {
-            btn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">volume_off</span> <span>Stop Speech</span>';
+            const stopLabel = lang === 'hi' ? 'रोकें' : 'Stop';
+            btn.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">volume_off</span> <span>${stopLabel}</span>`;
+            const parentStep = btn.closest(".step-item");
+            if (parentStep) parentStep.classList.add("step-active");
         }
+
+        const listenLabel = lang === 'hi' ? 'सुनें' : 'Listen';
 
         utterance.onend = () => {
             if (currentSpeakingBtn === btn && btn) {
-                btn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">volume_up</span> <span>Listen</span>';
+                btn.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">volume_up</span> <span>${listenLabel}</span>`;
                 currentSpeakingBtn = null;
+                const parentStep = btn.closest(".step-item");
+                if (parentStep) parentStep.classList.remove("step-active");
             }
         };
 
         utterance.onerror = (e) => {
             console.warn("Speech playback error:", e);
             if (currentSpeakingBtn === btn && btn) {
-                btn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">volume_up</span> <span>Listen</span>';
+                btn.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">volume_up</span> <span>${listenLabel}</span>`;
                 currentSpeakingBtn = null;
+                const parentStep = btn.closest(".step-item");
+                if (parentStep) parentStep.classList.remove("step-active");
             }
         };
 
@@ -457,6 +768,69 @@ function toggleSpeakStep(text, btn) {
         console.error("Speech playback error:", e);
         stopSpeech();
     }
+}
+
+function toggleSpeakAllSteps() {
+    if (isSpeakingAll) {
+        stopSpeech();
+        return;
+    }
+
+    if (!currentStepsList || currentStepsList.length === 0) {
+        showToast("No steps to read.", "info");
+        return;
+    }
+
+    isSpeakingAll = true;
+    speakAllIndex = 0;
+    const speakAllBtn = document.getElementById("speakAllBtn");
+    if (speakAllBtn) {
+        const stopText = currentCookingLang === 'hi' ? 'रोकें' : 'Stop Speech';
+        speakAllBtn.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">volume_off</span> <span>${stopText}</span>`;
+        speakAllBtn.classList.remove("btn-secondary");
+        speakAllBtn.classList.add("btn-primary");
+    }
+
+    playNextStepInSequence();
+}
+
+function playNextStepInSequence() {
+    if (!isSpeakingAll || speakAllIndex >= currentStepsList.length) {
+        stopSpeech();
+        return;
+    }
+
+    const idx = speakAllIndex;
+    const stepText = currentStepsList[idx];
+    const stepEl = document.getElementById(`step-item-${idx}`);
+    document.querySelectorAll(".step-item").forEach(el => el.classList.remove("step-active"));
+    if (stepEl) {
+        stepEl.classList.add("step-active");
+        stepEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    const prefix = currentCookingLang === 'hi' ? `कदम ${idx + 1}. ` : `Step ${idx + 1}. `;
+    const utterance = new SpeechSynthesisUtterance(prefix + stepText);
+    utterance.rate = 0.95;
+    utterance.pitch = 1.0;
+    utterance.lang = currentCookingLang === 'hi' ? 'hi-IN' : 'en-US';
+
+    const voice = getVoiceForLang(currentCookingLang);
+    if (voice) utterance.voice = voice;
+
+    utterance.onend = () => {
+        if (!isSpeakingAll) return;
+        speakAllIndex++;
+        setTimeout(() => {
+            if (isSpeakingAll) playNextStepInSequence();
+        }, 500);
+    };
+
+    utterance.onerror = () => {
+        stopSpeech();
+    };
+
+    window.speechSynthesis.speak(utterance);
 }
 
 // =============================================================================
@@ -534,7 +908,7 @@ function resetTimer() {
 
 async function fetchPlans() {
     try {
-        const response = await fetch(PLANS_API);
+        const response = await fetch(PLANS_API, { credentials: 'include' });
         if (response.ok) {
             weeklyPlans = await response.json();
             renderPlanner();
@@ -547,6 +921,12 @@ async function fetchPlans() {
 }
 
 async function addToPlan() {
+    if (!currentUser) {
+        showToast("Please sign in to save meals to your weekly plan.", "error");
+        setTimeout(() => { window.location.href = 'login.html'; }, 1500);
+        return;
+    }
+
     const day = document.getElementById("planDay").value;
     const recipeSelect = document.getElementById("planRecipe");
     const recipeId = parseInt(recipeSelect.value, 10);
@@ -560,6 +940,7 @@ async function addToPlan() {
         const response = await fetch(PLANS_API, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
             body: JSON.stringify({ day, recipeId })
         });
 
@@ -615,7 +996,7 @@ function renderPlanner() {
 
 async function removeFromPlan(id) {
     try {
-        const response = await fetch(`${PLANS_API}/${id}`, { method: 'DELETE' });
+        const response = await fetch(`${PLANS_API}/${id}`, { method: 'DELETE', credentials: 'include' });
         if (response.ok) {
             showToast("Meal removed from schedule.", "info");
             await fetchPlans();
@@ -630,9 +1011,13 @@ async function removeFromPlan(id) {
 }
 
 async function clearFullPlan() {
+    if (!currentUser) {
+        showToast("Please sign in to manage your weekly schedule.", "error");
+        return;
+    }
     if (confirm("Are you sure you want to clear the entire weekly meal schedule?")) {
         try {
-            const response = await fetch(`${PLANS_API}/clear`, { method: 'DELETE' });
+            const response = await fetch(`${PLANS_API}/clear`, { method: 'DELETE', credentials: 'include' });
             if (response.ok) {
                 showToast("Weekly schedule cleared.", "info");
                 await fetchPlans();
@@ -880,14 +1265,17 @@ function generateFromDatabase() {
     area.innerHTML = `<h4 style="color:var(--text-primary); margin-bottom:10px; font-size:1.05rem; font-weight:800;">Matching Recipes (${matched.length}):</h4>`;
 
     matched.forEach(r => {
+        const defaultPlaceholder = "https://images.unsplash.com/photo-1495521821757-a1efb6729352?auto=format&fit=crop&w=600&q=80";
+        const recipeImg = (r.imageUrl && r.imageUrl.trim()) ? r.imageUrl.trim() : defaultPlaceholder;
         area.innerHTML += `
-            <div style="padding:16px 20px; background:var(--bg-subtle); border-radius:var(--radius-lg); border:1px solid var(--border-subtle); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-                <div>
+            <div style="padding:14px 18px; background:var(--bg-subtle); border-radius:var(--radius-lg); border:1px solid var(--border-subtle); display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
+                <img src="${escapeHtml(recipeImg)}" alt="${escapeHtml(r.name)}" style="width:72px; height:72px; object-fit:cover; border-radius:var(--radius-md); box-shadow:0 2px 6px rgba(0,0,0,0.08);" loading="lazy" onerror="this.onerror=null; this.src='${defaultPlaceholder}';">
+                <div style="flex:1; min-width:200px;">
                     <h4 style="color:var(--text-primary); font-size: 1.05rem; margin-bottom: 4px; font-weight: 800; display:flex; align-items:center; gap:8px;">
                         <span class="material-symbols-outlined" style="color:var(--btn-primary-bg); font-size:1.15rem;" aria-hidden="true">menu_book</span>
                         ${escapeHtml(r.name)} <span style="font-size: 0.8rem; color: var(--text-muted); font-weight: normal;">(${escapeHtml(r.mealType || 'Meal')} • ${r.prepTime || 0} mins)</span>
                     </h4>
-                    <p style="font-size:0.86rem; color:var(--text-body);"><strong>Ingredients:</strong> ${escapeHtml(r.ingredients)}</p>
+                    <p style="font-size:0.86rem; color:var(--text-body); margin:0;"><strong>Ingredients:</strong> ${escapeHtml(r.ingredients)}</p>
                 </div>
                 <div style="display: flex; gap: 8px;">
                     <button type="button" class="btn-submit btn-primary btn-sm" onclick="openCookMode(${r.id})">

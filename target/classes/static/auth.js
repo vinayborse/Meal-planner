@@ -1,6 +1,6 @@
 /**
  * SMART RECIPE PLANNER & MEAL ORGANIZER
- * Authentication & Account Controller (Direct Username & Password - No OTP)
+ * Authentication & Account Controller (Session-Based)
  */
 
 const API_BASE = "/api/auth";
@@ -91,7 +91,27 @@ function togglePasswordVisibility(inputId, btn) {
 }
 
 // =============================================================================
-// FORM HANDLERS (LOGIN & REGISTER - DIRECT USERNAME + PASSWORD)
+// REDIRECT IF ALREADY LOGGED IN
+// =============================================================================
+
+async function checkAlreadyLoggedIn() {
+    try {
+        const res = await fetch(`${API_BASE}/me`, { credentials: 'include' });
+        if (res.ok) {
+            const data = await res.json();
+            if (data.authenticated) {
+                window.location.href = "index.html";
+            }
+        }
+    } catch (_) { /* offline or server down */ }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    checkAlreadyLoggedIn();
+});
+
+// =============================================================================
+// FORM HANDLERS (LOGIN & REGISTER)
 // =============================================================================
 
 async function handleLogin(e) {
@@ -110,15 +130,14 @@ async function handleLogin(e) {
         const response = await fetch(`${API_BASE}/login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
             body: JSON.stringify({ username, password })
         });
 
         const data = await response.json();
 
         if (response.ok) {
-            localStorage.setItem('user', JSON.stringify(data));
-            setAuthMessage("Login Successful! Redirecting to meal planner...", "success");
-
+            setAuthMessage("Login Successful! Redirecting...", "success");
             setTimeout(() => {
                 window.location.href = "index.html";
             }, 600);
@@ -151,6 +170,7 @@ async function handleRegister(e) {
         const response = await fetch(`${API_BASE}/register`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
             body: JSON.stringify({ username, password })
         });
 
@@ -164,22 +184,19 @@ async function handleRegister(e) {
                 const loginRes = await fetch(`${API_BASE}/login`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
                     body: JSON.stringify({ username, password })
                 });
 
                 if (loginRes.ok) {
-                    const loginData = await loginRes.json();
-                    localStorage.setItem('user', JSON.stringify(loginData));
                     setTimeout(() => {
                         window.location.href = "index.html";
                     }, 600);
                     return;
                 }
-            } catch (autoLoginErr) {
-                // Ignore auto-login error and fallback to switching tab
-            }
+            } catch (_) { /* ignore auto-login error */ }
 
-            // Fallback: switch to sign in tab pre-filling username
+            // Fallback: switch to sign in tab
             switchTab('login');
             const loginUserInput = document.getElementById('loginUsername');
             if (loginUserInput) loginUserInput.value = username;

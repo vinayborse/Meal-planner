@@ -7,7 +7,7 @@
     <!-- Google Material Symbols -->
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
     <!-- Apple Minimalist CSS -->
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=20261202">
 </head>
 <body>
 
@@ -26,7 +26,11 @@
         <button type="button" class="tab-btn" onclick="switchTab('shopping', event)"><span class="material-symbols-outlined" aria-hidden="true">shopping_cart</span> <span>Shopping</span></button>
     </nav>
 
-    <div class="header-right">
+    <div class="header-right" style="display: flex; align-items: center; gap: 12px;">
+        <div class="lang-switch-badge" style="display: flex; align-items: center; background: rgba(0,0,0,0.06); padding: 3px; border-radius: var(--radius-pill); gap: 4px; border: 1px solid var(--border-subtle);">
+            <button type="button" id="globalLangEn" class="lang-toggle-btn active" onclick="setAppLanguage('en')" title="View in English">🇬🇧 English</button>
+            <button type="button" id="globalLangHi" class="lang-toggle-btn" onclick="setAppLanguage('hi')" title="हिंदी में देखें">🇮🇳 हिन्दी</button>
+        </div>
         <div id="authNavArea" class="user-auth-badge">
             <!-- Dynamically populated by script.js -->
             <a href="login.html" class="auth-nav-link" aria-label="Sign in to your account"><span class="material-symbols-outlined" aria-hidden="true">login</span> <span>Sign In</span></a>
@@ -174,9 +178,11 @@
 
                     <input type="number" id="calories" min="1" placeholder="Calories (kcal)" required aria-label="Calories">
                     <input type="text" id="macros" placeholder="Macros (e.g. P: 24g, C: 42g, F: 12g)" aria-label="Macronutrients">
+                    <input type="url" id="recipeImageUrl" class="full-width" placeholder="Image URL (e.g. Unsplash or direct image link)" aria-label="Recipe Image URL">
 
                     <textarea id="ingredients" class="full-width" rows="2" placeholder="Ingredients (Comma separated: 200g paneer, 2 tomatoes, 1 onion, 2 cloves garlic)" required aria-label="Ingredients list"></textarea>
-                    <textarea id="instructions" class="full-width" rows="3" placeholder="Cooking Steps (Period or newline separated: Chop vegetables. Heat olive oil. Simmer for 10 minutes.)" required aria-label="Cooking instructions"></textarea>
+                    <textarea id="instructions" class="full-width" rows="3" placeholder="Cooking Steps in English (Period or newline separated: Chop vegetables. Heat olive oil. Simmer for 10 minutes.)" required aria-label="Cooking instructions"></textarea>
+                    <textarea id="instructionsHindi" class="full-width" rows="2" placeholder="Cooking Steps in Hindi / हिंदी में निर्देश (वैकल्पिक: कड़ाही में तेल गरम करें। प्याज भूनें...)" aria-label="Cooking instructions in Hindi"></textarea>
                 </div>
                 <br>
                 <button type="submit" class="btn-submit btn-primary">
@@ -284,6 +290,11 @@
                 <span class="material-symbols-outlined" aria-hidden="true">close</span>
             </button>
         </div>
+
+        <!-- Recipe Image Banner in Cooking Modal -->
+        <div id="modalRecipeImageContainer" style="width: 100%; height: 210px; border-radius: var(--radius-lg); overflow: hidden; margin: 12px 0 16px; background: #e9ecef; box-shadow: 0 3px 10px rgba(0,0,0,0.1);">
+            <img id="modalRecipeImg" src="" alt="Recipe Image" style="width: 100%; height: 100%; object-fit: cover; display: block;">
+        </div>
         
         <div class="timer-box">
             <div class="timer-display" id="timerDisplay" aria-live="polite" aria-atomic="true">00:00</div>
@@ -297,9 +308,27 @@
             </div>
         </div>
         
-        <h3 style="margin-bottom:14px; font-size: 1.1rem; color: var(--text-primary); font-weight: 700; display: flex; align-items: center; gap: 8px;">
-            <span class="material-symbols-outlined" style="color: var(--btn-primary-bg);" aria-hidden="true">format_list_numbered</span> Cooking Steps:
-        </h3>
+        <!-- Audio Language Selector -->
+        <div class="speech-lang-container" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; background: var(--bg-subtle); padding: 10px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-subtle); flex-wrap: wrap; gap: 8px;">
+            <div style="display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.88rem; color: var(--text-primary);">
+                <span class="material-symbols-outlined" style="color: var(--btn-primary-bg);" aria-hidden="true">record_voice_over</span>
+                <span>Listen In / सुनने की भाषा:</span>
+            </div>
+            <div class="speech-lang-selector" style="display: flex; gap: 6px;">
+                <button type="button" id="langBtnEn" class="btn-submit btn-sm active" style="padding: 6px 14px; font-size: 0.82rem;" onclick="setCookingLanguage('en')">🇬🇧 English</button>
+                <button type="button" id="langBtnHi" class="btn-submit btn-secondary btn-sm" style="padding: 6px 14px; font-size: 0.82rem;" onclick="setCookingLanguage('hi')">🇮🇳 हिन्दी (Hindi)</button>
+            </div>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 8px;">
+            <h3 style="margin: 0; font-size: 1.1rem; color: var(--text-primary); font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                <span class="material-symbols-outlined" style="color: var(--btn-primary-bg);" aria-hidden="true">format_list_numbered</span>
+                <span id="cookingStepsHeading">Cooking Steps:</span>
+            </h3>
+            <button type="button" id="speakAllBtn" class="btn-submit btn-secondary btn-sm" onclick="toggleSpeakAllSteps()">
+                <span class="material-symbols-outlined" id="speakAllIcon" aria-hidden="true">volume_up</span> <span id="speakAllText">Listen All Steps</span>
+            </button>
+        </div>
         <div id="modalSteps"></div>
         <br>
         <button type="button" class="btn-submit btn-secondary" style="width:100%;" onclick="closeModal()">
@@ -308,7 +337,69 @@
     </div>
 </div>
 
+<!-- ACCOUNT DETAILS DIALOG -->
+<dialog id="accountDialog" aria-labelledby="accDialogTitle" style="border-radius:18px; padding:0; border:1px solid var(--border-subtle); max-width:480px; width:94%; margin:auto; box-shadow:var(--shadow-modal);">
+  <div style="padding:28px 28px 24px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+      <h2 id="accDialogTitle" style="font-size:1.3rem; font-weight:800; color:var(--text-primary); display:flex; align-items:center; gap:8px; margin:0;">
+        <span class="material-symbols-outlined" style="color:var(--btn-primary-bg);" aria-hidden="true">manage_accounts</span>
+        My Account
+      </h2>
+      <button type="button" onclick="closeAccountModal()" class="modal-close-btn" aria-label="Close account settings">
+        <span class="material-symbols-outlined" aria-hidden="true">close</span>
+      </button>
+    </div>
+
+    <!-- Account Info -->
+    <div style="background:var(--bg-subtle); border-radius:var(--radius-md); padding:16px 18px; margin-bottom:20px; border:1px solid var(--divider);">
+      <div style="font-size:0.85rem; color:var(--text-muted); margin-bottom:4px;">Username</div>
+      <div id="accUsername" style="font-weight:700; color:var(--text-primary); font-size:1rem;">-</div>
+      <div style="font-size:0.85rem; color:var(--text-muted); margin-top:10px; margin-bottom:4px;">Email</div>
+      <div id="accEmail" style="font-weight:600; color:var(--text-secondary); font-size:0.9rem;">-</div>
+    </div>
+
+    <!-- Change Password -->
+    <form onsubmit="handleChangePassword(event)" style="margin-bottom:20px;">
+      <h3 style="font-size:0.95rem; font-weight:700; color:var(--text-primary); margin-bottom:12px; display:flex; align-items:center; gap:7px;">
+        <span class="material-symbols-outlined" style="font-size:1.1rem; color:var(--btn-primary-bg);" aria-hidden="true">lock_reset</span>
+        Change Password
+      </h3>
+      <div style="display:grid; gap:10px; margin-bottom:10px;">
+        <input type="password" id="accCurrentPwd" placeholder="Current password" autocomplete="current-password"
+          style="padding:10px 14px; border:1px solid var(--border-subtle); border-radius:var(--radius-md); font-size:0.9rem; outline:none; font-family:var(--font-apple);" required>
+        <input type="password" id="accNewPwd" placeholder="New password (min 4 chars)" autocomplete="new-password"
+          style="padding:10px 14px; border:1px solid var(--border-subtle); border-radius:var(--radius-md); font-size:0.9rem; outline:none; font-family:var(--font-apple);" required>
+      </div>
+      <div id="accChangeMsg" class="acc-msg" role="status" aria-live="polite"></div>
+      <button type="submit" class="btn-submit btn-primary" style="margin-top:8px; padding:9px 18px; font-size:0.86rem;">
+        <span class="material-symbols-outlined" aria-hidden="true">check</span>
+        <span>Update Password</span>
+      </button>
+    </form>
+
+    <hr style="border:none; border-top:1px solid var(--divider); margin-bottom:18px;">
+
+    <!-- Delete Account -->
+    <form onsubmit="handleDeleteAccount(event)">
+      <h3 style="font-size:0.95rem; font-weight:700; color:#D32F2F; margin-bottom:8px; display:flex; align-items:center; gap:7px;">
+        <span class="material-symbols-outlined" style="font-size:1.1rem; color:#D32F2F;" aria-hidden="true">delete_forever</span>
+        Delete Account
+      </h3>
+      <p style="font-size:0.83rem; color:var(--text-muted); margin-bottom:12px; line-height:1.5;">
+        Permanently deletes your account, all your saved recipes, and your weekly plans. This cannot be undone.
+      </p>
+      <input type="password" id="accDelPwd" placeholder="Enter your password to confirm" autocomplete="current-password"
+        style="width:100%; box-sizing:border-box; padding:10px 14px; border:1px solid rgba(211,47,47,0.35); border-radius:var(--radius-md); font-size:0.9rem; outline:none; font-family:var(--font-apple); margin-bottom:10px;" required>
+      <div id="accDelMsg" class="acc-msg" role="status" aria-live="polite"></div>
+      <button type="submit" class="btn-submit btn-danger" style="padding:9px 18px; font-size:0.86rem;">
+        <span class="material-symbols-outlined" aria-hidden="true">delete_forever</span>
+        <span>Delete My Account</span>
+      </button>
+    </form>
+  </div>
+</dialog>
+
 <!-- Custom JavaScript -->
-<script src="script.js"></script>
+<script src="script.js?v=20261202"></script>
 </body>
 </html>

@@ -1,17 +1,22 @@
 package com.gojo.recipemealplanner.controller;
 
+import com.gojo.recipemealplanner.model.Recipe;
 import com.gojo.recipemealplanner.model.User;
+import com.gojo.recipemealplanner.repository.PlanRepository;
+import com.gojo.recipemealplanner.repository.RecipeRepository;
 import com.gojo.recipemealplanner.repository.UserRepository;
+import com.gojo.recipemealplanner.service.CurrentUserService;
 import com.gojo.recipemealplanner.service.EmailService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.SecureRandom;
-import java.time.Duration;
-import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -24,6 +29,15 @@ public class AuthController {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private RecipeRepository recipeRepository;
+
+    @Autowired
+    private PlanRepository planRepository;
+
+    @Autowired
+    private CurrentUserService currentUserService;
 
     @Autowired
     private BCryptPasswordEncoder passwordEncoder;
@@ -90,9 +104,9 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("message", "OTP verification is disabled."));
     }
 
-    // 4. LOGIN: Verify credentials and authenticate immediately
+    // 4. LOGIN: Verify credentials and establish server-side session
     @PostMapping("/login")
-    public ResponseEntity<?> loginUser(@RequestBody Map<String, String> request) {
+    public ResponseEntity<?> loginUser(@RequestBody Map<String, String> request, HttpServletRequest httpRequest) {
         String username = request.get("username");
         String password = request.get("password");
 
@@ -126,9 +140,99 @@ public class AuthController {
             userRepository.save(user);
         }
 
+        currentUserService.setCurrentUser(httpRequest, user);
+
         return ResponseEntity.ok(Map.of(
                 "message", "Login successful!",
+                "id", user.getId(),
                 "username", user.getUsername(),
                 "email", user.getEmail() != null ? user.getEmail() : ""));
+    }
+
+    // 5. CURRENT SESSION USER
+    @GetMapping("/me")
+    public ResponseEntity<?> getCurrentUser(HttpServletRequest httpRequest) {
+        Optional<User> userOpt = currentUserService.getCurrentUser(httpRequest);
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.ok(Map.of("authenticated", false));
+        }
+        User user = userOpt.get();
+        return ResponseEntity.ok(Map.of(
+                "authenticated", true,
+                "id", user.getId(),
+                "username", user.getUsername(),
+                "email", user.getEmail() != null ? user.getEmail() : ""));
+    }
+
+    // 6. LOGOUT: Clear server-side session
+    @PostMapping("/logout")
+    public ResponseEntity<?> logoutUser(HttpServletRequest httpRequest) {
+        currentUserService.clearCurrentUser(httpRequest);
+        return ResponseEntity.ok(Map.of("message", "Signed out successfully."));
+    }
+
+    // 7. CHANGE PASSWORD: Verify current password and update to a new password
+    @PostMapping("/change-password")
+    public ResponseEntity<?> changePassword(@RequestBody Map<String, String> request, HttpServletRequest httpRequest) {
+        Optional<User> userOpt = currentUserService.getCurrentUser(httpRequest);
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "Please sign in to change your password."));
+        }
+
+        String currentPassword = request.get("currentPassword");
+        String newPassword = request.get("newPassword");
+
+        if (currentPassword == null || currentPassword.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Current password is required."));
+        }
+        if (newPassword == null || newPassword.length() < 4) {
+            return ResponseEntity.badRequest().body(Map.of("message", "New password must be at least 4 characters long."));
+        }
+
+        User user = userOpt.get();
+        if (!passwordEncoder.matches(currentPassword, user.getPassword())) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Current password is incorrect."));
+        }
+        if (passwordEncoder.matches(newPassword, user.getPassword())) {
+            return ResponseEntity.badRequest().body(Map.of("message", "New password must be different from your current password."));
+        }
+
+        user.setPassword(passwordEncoder.encode(newPassword));
+        userRepository.save(user);
+
+        return ResponseEntity.ok(Map.of("message", "Password changed successfully."));
+    }
+
+    // 8. DELETE ACCOUNT: Permanently remove user, their custom recipes, and their weekly plans
+    @DeleteMapping("/account")
+    @Transactional
+    public ResponseEntity<?> deleteAccount(@RequestBody(required = false) Map<String, String> request, HttpServletRequest httpRequest) {
+        Optional<User> userOpt = currentUserService.getCurrentUser(httpRequest);
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "Please sign in to delete your account."));
+        }
+
+        String password = request != null ? request.get("password") : null;
+        if (password == null || password.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Password confirmation is required to delete your account."));
+        }
+
+        User user = userOpt.get();
+        if (!passwordEncoder.matches(password, user.getPassword())) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Incorrect password. Account was not deleted."));
+        }
+
+        planRepository.deleteByUser(user);
+        List<Recipe> userRecipes = recipeRepository.findByUser(user);
+        for (Recipe recipe : userRecipes) {
+            planRepository.deleteByRecipeId(recipe.getId());
+        }
+        recipeRepository.deleteByUser(user);
+        userRepository.delete(user);
+        currentUserService.clearCurrentUser(httpRequest);
+
+        return ResponseEntity.ok(Map.of("message", "Your account and saved data have been permanently deleted."));
     }
 }

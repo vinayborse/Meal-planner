@@ -1,13 +1,19 @@
 package com.gojo.recipemealplanner.controller;
 
 import com.gojo.recipemealplanner.model.Recipe;
+import com.gojo.recipemealplanner.model.User;
 import com.gojo.recipemealplanner.repository.PlanRepository;
 import com.gojo.recipemealplanner.repository.RecipeRepository;
+import com.gojo.recipemealplanner.service.CurrentUserService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -23,25 +29,51 @@ public class RecipeController {
     @Autowired
     private PlanRepository planRepository;
 
-    // 1. Fetch all recipes
+    @Autowired
+    private CurrentUserService currentUserService;
+
+    // 1. Fetch starter recipes plus the signed-in user's own custom recipes
     @GetMapping
-    public List<Recipe> getAllRecipes() {
-        return recipeRepository.findAll();
-    }
-
-    // 2. Fetch single recipe by ID
-    @GetMapping("/{id}")
-    public ResponseEntity<?> getRecipeById(@PathVariable("id") Long id) {
-        Optional<Recipe> recipe = recipeRepository.findById(id);
-        if (recipe.isPresent()) {
-            return ResponseEntity.ok(recipe.get());
+    public List<Recipe> getAllRecipes(HttpServletRequest request) {
+        List<Recipe> visibleRecipes = new ArrayList<>();
+        Optional<User> currentUser = currentUserService.getCurrentUser(request);
+        if (currentUser.isPresent()) {
+            List<Recipe> userRecipes = new ArrayList<>(recipeRepository.findByUser(currentUser.get()));
+            Collections.reverse(userRecipes);
+            visibleRecipes.addAll(userRecipes);
         }
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "Recipe not found with ID: " + id));
+        visibleRecipes.addAll(recipeRepository.findByUserIdIsNull());
+        return visibleRecipes;
     }
 
-    // 3. Add single recipe with validation
+    // 2. Fetch single recipe by ID (starter recipe or owned by current user)
+    @GetMapping("/{id}")
+    public ResponseEntity<?> getRecipeById(@PathVariable("id") Long id, HttpServletRequest request) {
+        Optional<Recipe> recipeOpt = recipeRepository.findById(id);
+        if (recipeOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "Recipe not found with ID: " + id));
+        }
+
+        Recipe recipe = recipeOpt.get();
+        if (recipe.getUser() != null) {
+            Optional<User> currentUser = currentUserService.getCurrentUser(request);
+            if (currentUser.isEmpty() || !recipe.getUser().getId().equals(currentUser.get().getId())) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(Map.of("message", "You do not have access to this recipe."));
+            }
+        }
+        return ResponseEntity.ok(recipe);
+    }
+
+    // 3. Add single recipe owned by the signed-in user
     @PostMapping
-    public ResponseEntity<?> addRecipe(@RequestBody Recipe recipe) {
+    public ResponseEntity<?> addRecipe(@RequestBody Recipe recipe, HttpServletRequest request) {
+        Optional<User> currentUser = currentUserService.getCurrentUser(request);
+        if (currentUser.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "Please sign in to save your own recipes."));
+        }
+
         if (recipe.getName() == null || recipe.getName().trim().isEmpty()) {
             return ResponseEntity.badRequest().body(Map.of("message", "Recipe name is required"));
         }
@@ -55,26 +87,58 @@ public class RecipeController {
             recipe.setPrepTime(15); // default fallback
         }
 
+        recipe.setId(null);
+        recipe.setUser(currentUser.get());
+
         Recipe savedRecipe = recipeRepository.save(recipe);
         return ResponseEntity.status(HttpStatus.CREATED).body(savedRecipe);
     }
 
-    // 4. Bulk save recipes
+    // 4. Bulk save recipes owned by the signed-in user
     @PostMapping("/batch")
-    public ResponseEntity<List<Recipe>> addMultipleRecipes(@RequestBody List<Recipe> recipes) {
+    public ResponseEntity<?> addMultipleRecipes(@RequestBody List<Recipe> recipes, HttpServletRequest request) {
+        Optional<User> currentUser = currentUserService.getCurrentUser(request);
+        if (currentUser.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "Please sign in to save recipes."));
+        }
+
+        User owner = currentUser.get();
+        recipes.forEach(r -> {
+            r.setId(null);
+            r.setUser(owner);
+        });
         List<Recipe> savedRecipes = recipeRepository.saveAll(recipes);
         return ResponseEntity.status(HttpStatus.CREATED).body(savedRecipes);
     }
 
-    // 5. Delete recipe and cascade delete all associated plan entries
+    // 5. Delete custom recipe owned by the signed-in user and cascade delete its plan entries
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteRecipe(@PathVariable("id") Long id) {
-        if (recipeRepository.existsById(id)) {
-            // Delete references in weekly meal plan first to maintain database consistency
-            planRepository.deleteByRecipeId(id);
-            recipeRepository.deleteById(id);
-            return ResponseEntity.ok().build();
+    @Transactional
+    public ResponseEntity<?> deleteRecipe(@PathVariable("id") Long id, HttpServletRequest request) {
+        Optional<User> currentUser = currentUserService.getCurrentUser(request);
+        if (currentUser.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "Please sign in to delete your recipes."));
         }
-        return ResponseEntity.notFound().build();
+
+        Optional<Recipe> recipeOpt = recipeRepository.findById(id);
+        if (recipeOpt.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+
+        Recipe recipe = recipeOpt.get();
+        if (recipe.getUser() == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Built-in starter recipes cannot be deleted."));
+        }
+        if (!recipe.getUser().getId().equals(currentUser.get().getId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "You can only delete your own recipes."));
+        }
+
+        planRepository.deleteByRecipeId(id);
+        recipeRepository.deleteById(id);
+        return ResponseEntity.ok().build();
     }
 }
