@@ -8,6 +8,7 @@ import com.gojo.recipemealplanner.repository.UserRepository;
 import com.gojo.recipemealplanner.service.CurrentUserService;
 import com.gojo.recipemealplanner.service.EmailService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -61,8 +62,8 @@ public class AuthController {
 
         username = username.trim();
 
-        // Check if username already exists
-        Optional<User> existingByUsername = userRepository.findByUsername(username);
+        // Check if username already exists (case-insensitive)
+        Optional<User> existingByUsername = userRepository.findByUsernameIgnoreCase(username);
         if (existingByUsername.isPresent()) {
             return ResponseEntity.badRequest().body(Map.of("message", "Username is already taken!"));
         }
@@ -106,7 +107,9 @@ public class AuthController {
 
     // 4. LOGIN: Verify credentials and establish server-side session
     @PostMapping("/login")
-    public ResponseEntity<?> loginUser(@RequestBody Map<String, String> request, HttpServletRequest httpRequest) {
+    public ResponseEntity<?> loginUser(@RequestBody Map<String, String> request,
+                                       HttpServletRequest httpRequest,
+                                       HttpServletResponse httpResponse) {
         String username = request.get("username");
         String password = request.get("password");
 
@@ -116,8 +119,11 @@ public class AuthController {
 
         username = username.trim();
 
-        // Support login with either username or email
+        // Support login with either username (case-insensitive fallback) or email
         Optional<User> optionalUser = userRepository.findByUsername(username);
+        if (optionalUser.isEmpty()) {
+            optionalUser = userRepository.findByUsernameIgnoreCase(username);
+        }
         if (optionalUser.isEmpty() && username.contains("@")) {
             optionalUser = userRepository.findByEmail(username.toLowerCase());
         }
@@ -140,7 +146,7 @@ public class AuthController {
             userRepository.save(user);
         }
 
-        currentUserService.setCurrentUser(httpRequest, user);
+        currentUserService.setCurrentUser(httpRequest, httpResponse, user);
 
         return ResponseEntity.ok(Map.of(
                 "message", "Login successful!",
@@ -166,8 +172,8 @@ public class AuthController {
 
     // 6. LOGOUT: Clear server-side session
     @PostMapping("/logout")
-    public ResponseEntity<?> logoutUser(HttpServletRequest httpRequest) {
-        currentUserService.clearCurrentUser(httpRequest);
+    public ResponseEntity<?> logoutUser(HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
+        currentUserService.clearCurrentUser(httpRequest, httpResponse);
         return ResponseEntity.ok(Map.of("message", "Signed out successfully."));
     }
 
@@ -207,7 +213,9 @@ public class AuthController {
     // 8. DELETE ACCOUNT: Permanently remove user, their custom recipes, and their weekly plans
     @DeleteMapping("/account")
     @Transactional
-    public ResponseEntity<?> deleteAccount(@RequestBody(required = false) Map<String, String> request, HttpServletRequest httpRequest) {
+    public ResponseEntity<?> deleteAccount(@RequestBody(required = false) Map<String, String> request,
+                                           HttpServletRequest httpRequest,
+                                           HttpServletResponse httpResponse) {
         Optional<User> userOpt = currentUserService.getCurrentUser(httpRequest);
         if (userOpt.isEmpty()) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -224,6 +232,7 @@ public class AuthController {
             return ResponseEntity.badRequest().body(Map.of("message", "Incorrect password. Account was not deleted."));
         }
 
+        currentUserService.clearAllSessionsForUser(user);
         planRepository.deleteByUser(user);
         List<Recipe> userRecipes = recipeRepository.findByUser(user);
         for (Recipe recipe : userRecipes) {
@@ -231,7 +240,7 @@ public class AuthController {
         }
         recipeRepository.deleteByUser(user);
         userRepository.delete(user);
-        currentUserService.clearCurrentUser(httpRequest);
+        currentUserService.clearCurrentUser(httpRequest, httpResponse);
 
         return ResponseEntity.ok(Map.of("message", "Your account and saved data have been permanently deleted."));
     }

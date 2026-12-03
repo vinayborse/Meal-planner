@@ -640,11 +640,27 @@ function renderModalSteps(r) {
 
     let steps = [];
     if (rawText) {
-        if (rawText.includes('\n')) {
-            steps = rawText.split(/\r?\n/).map(s => s.replace(/^\d+[\.\)]\s*/, '').trim()).filter(Boolean);
+        const trimmed = rawText.trim();
+        if (trimmed.includes('\n')) {
+            steps = trimmed
+                .split(/\r?\n+/)
+                .map(s => s.replace(/^\d+[\.\)]\s*/, '').trim())
+                .filter(Boolean);
         } else {
-            // Split by period or Hindi danda (।)
-            steps = rawText.split(/(?<=[a-zA-Z\)।])\s+/).map(s => s.trim().replace(/[\.।]$/, '')).filter(Boolean);
+            const hasInlineNumbers = /(?:^|\s)1[\.\)]\s+/.test(trimmed) && /\s2[\.\)]\s+/.test(trimmed);
+            if (hasInlineNumbers) {
+                steps = trimmed
+                    .replace(/(?:^|\s)\d+[\.\)]\s+/g, '\n')
+                    .split(/\r?\n+/)
+                    .map(s => s.trim().replace(/[\.।]$/, ''))
+                    .filter(Boolean);
+            } else {
+                // Split by sentence-ending punctuation (. ! ? or Hindi danda ।)
+                steps = trimmed
+                    .split(/(?<=[.!?।])\s+/)
+                    .map(s => s.trim().replace(/[\.।]$/, ''))
+                    .filter(Boolean);
+            }
         }
     }
 
