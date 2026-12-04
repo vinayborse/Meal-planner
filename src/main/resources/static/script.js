@@ -170,14 +170,13 @@ async function initAuthStatus() {
             currentUser = {
                 id: data.id,
                 username: data.username,
-                email: data.email,
-                emailVerified: !!data.emailVerified
+                phone: data.phone || ''
             };
             const displayName = currentUser.username || 'User';
-            const displayEmail = (currentUser.email && !currentUser.email.endsWith('@local')) ? `(${escapeHtml(currentUser.email)})` : '';
+            const displayPhone = currentUser.phone ? `(${escapeHtml(currentUser.phone)})` : '';
 
             authNav.innerHTML = `
-                <div class="user-profile-badge" title="${escapeHtml(displayName)} ${displayEmail}">
+                <div class="user-profile-badge" title="${escapeHtml(displayName)} ${displayPhone}">
                     <span class="material-symbols-outlined" style="color:#4285F4; font-size:1.15rem;" aria-hidden="true">account_circle</span>
                     <span class="user-name-display">${escapeHtml(displayName)}</span>
                 </div>
@@ -257,7 +256,7 @@ function openAccountModal() {
     dialog.querySelectorAll('.password-toggle-btn .material-symbols-outlined').forEach(ic => {
         ic.textContent = 'visibility';
     });
-    ['accUsernameMsg', 'accEmailMsg', 'accChangeMsg', 'accDelMsg'].forEach(id => {
+    ['accUsernameMsg', 'accPhoneMsg', 'accChangeMsg', 'accDelMsg'].forEach(id => {
         const el = document.getElementById(id);
         if (el) {
             el.textContent = '';
@@ -267,21 +266,20 @@ function openAccountModal() {
 
     const unEl = document.getElementById('accUsername');
     const unInputEl = document.getElementById('accUsernameInput');
-    const emDisplayEl = document.getElementById('accEmailDisplay');
-    const emInputEl = document.getElementById('accEmailInput');
+    const phDisplayEl = document.getElementById('accPhoneDisplay');
+    const phInputEl = document.getElementById('accPhoneInput');
     const avatarEl = document.getElementById('accAvatarLetter');
     const statsEl = document.getElementById('accStatsBadge');
 
     if (currentUser) {
         const uname = currentUser.username || 'User';
-        const hasRealEmail = currentUser.email && !currentUser.email.endsWith('@local');
+        const phone = currentUser.phone || '';
         if (avatarEl) avatarEl.textContent = uname.charAt(0).toUpperCase();
         if (unEl) unEl.textContent = '@' + uname;
         if (unInputEl) unInputEl.value = uname;
-        if (emDisplayEl) emDisplayEl.textContent = hasRealEmail ? currentUser.email : 'No recovery email added';
-        if (emInputEl) emInputEl.value = hasRealEmail ? currentUser.email : '';
+        if (phDisplayEl) phDisplayEl.textContent = phone ? phone : 'No phone number added';
+        if (phInputEl) phInputEl.value = phone;
     }
-    syncAccountEmailVerificationUI();
     if (statsEl) {
         const customCount = recipes.filter(r => r.isCustom).length;
         statsEl.textContent = `${customCount} Saved ${customCount === 1 ? 'Recipe' : 'Recipes'} • ${weeklyPlans.length} Planned ${weeklyPlans.length === 1 ? 'Meal' : 'Meals'}`;
@@ -350,46 +348,39 @@ async function handleUpdateUsername(e) {
     }
 }
 
-function syncAccountEmailVerificationUI() {
-    const badge = document.getElementById('accEmailVerifiedBadge');
-    const verifyBox = document.getElementById('accVerifyOtpBox');
-    const otpInput = document.getElementById('accVerifyOtpInput');
-    const hasRealEmail = currentUser && currentUser.email && !currentUser.email.endsWith('@local');
-
-    if (badge) {
-        if (currentUser && currentUser.emailVerified) {
-            badge.className = 'email-status-pill verified';
-            badge.textContent = '✓ Verified';
-        } else {
-            badge.className = 'email-status-pill unverified';
-            badge.textContent = hasRealEmail ? 'Unverified' : 'Not Added';
-        }
-    }
-    if (verifyBox) {
-        verifyBox.style.display = (hasRealEmail && !(currentUser && currentUser.emailVerified)) ? 'block' : 'none';
-    }
-    if (otpInput) otpInput.value = '';
+function isValidPhoneClient(raw) {
+    const cleaned = raw.trim().replace(/[\s\-()]+/g, '');
+    if (cleaned.startsWith('0')) return false;
+    if (cleaned.startsWith('+91')) return /^\+91[6-9][0-9]{9}$/.test(cleaned);
+    if (cleaned.startsWith('+')) return /^\+[1-9][0-9]{9,14}$/.test(cleaned);
+    if (cleaned.length === 12 && cleaned.startsWith('91')) return /^91[6-9][0-9]{9}$/.test(cleaned);
+    return /^[1-9][0-9]{9}$/.test(cleaned);
 }
 
-async function validateAccountEmailLive() {
-    const emailInput = document.getElementById('accEmailInput');
-    const msgEl = document.getElementById('accEmailMsg');
-    if (!emailInput || !msgEl) return true;
-    const email = emailInput.value.trim();
-    if (!email) {
+async function validateAccountPhoneLive() {
+    const phoneInput = document.getElementById('accPhoneInput');
+    const msgEl = document.getElementById('accPhoneMsg');
+    if (!phoneInput || !msgEl) return true;
+    const phone = phoneInput.value.trim();
+    if (!phone) {
         msgEl.textContent = '';
         msgEl.className = 'acc-msg';
         return false;
     }
+    if (!isValidPhoneClient(phone)) {
+        msgEl.textContent = '✕ Enter a valid 10-digit phone number (9 digits is not accepted).';
+        msgEl.className = 'acc-msg acc-msg-error';
+        return false;
+    }
     try {
-        const res = await fetch(`${AUTH_API}/check-email?email=${encodeURIComponent(email)}`, { credentials: 'include' });
+        const res = await fetch(`${AUTH_API}/check-phone?phone=${encodeURIComponent(phone)}`, { credentials: 'include' });
         const data = await res.json();
         if (data.valid) {
-            msgEl.textContent = '✓ ' + (data.message || 'Valid email address.');
+            msgEl.textContent = '✓ ' + (data.message || 'Valid phone number.');
             msgEl.className = 'acc-msg acc-msg-success';
             return true;
         } else {
-            msgEl.textContent = '✕ ' + (data.message || 'Invalid email address.');
+            msgEl.textContent = '✕ ' + (data.message || 'Invalid phone number.');
             msgEl.className = 'acc-msg acc-msg-error';
             return false;
         }
@@ -398,81 +389,34 @@ async function validateAccountEmailLive() {
     }
 }
 
-async function sendAccountVerificationOtp() {
-    const msgEl = document.getElementById('accEmailMsg');
-    try {
-        const res = await fetch(`${AUTH_API}/resend-otp`, { method: 'POST', credentials: 'include' });
-        const data = await res.json();
-        if (res.ok) {
-            if (msgEl) { msgEl.textContent = data.message || 'Verification code sent!'; msgEl.className = 'acc-msg acc-msg-success'; }
-            showToast("Verification code sent!", "success");
-        } else {
-            if (msgEl) { msgEl.textContent = data.message || 'Could not send code.'; msgEl.className = 'acc-msg acc-msg-error'; }
-        }
-    } catch (_) {
-        if (msgEl) { msgEl.textContent = 'Network error.'; msgEl.className = 'acc-msg acc-msg-error'; }
-    }
-}
-
-async function verifyAccountEmailOtp(e) {
+async function handleUpdatePhone(e) {
     e.preventDefault();
-    const msgEl = document.getElementById('accEmailMsg');
-    const otpInput = document.getElementById('accVerifyOtpInput');
-    const otp = otpInput ? otpInput.value.trim() : '';
-    if (!otp) return;
+    const msgEl = document.getElementById('accPhoneMsg');
+    const phoneInput = document.getElementById('accPhoneInput');
+    const phone = phoneInput ? phoneInput.value.trim() : '';
 
-    try {
-        const res = await fetch(`${AUTH_API}/verify-otp`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({ otp })
-        });
-        const data = await res.json();
-        if (res.ok) {
-            if (currentUser) currentUser.emailVerified = true;
-            syncAccountEmailVerificationUI();
-            if (msgEl) { msgEl.textContent = data.message || 'Email verified!'; msgEl.className = 'acc-msg acc-msg-success'; }
-            showToast("Email verified!", "success");
-        } else {
-            if (msgEl) { msgEl.textContent = data.message || 'Invalid or expired OTP.'; msgEl.className = 'acc-msg acc-msg-error'; }
-        }
-    } catch (_) {
-        if (msgEl) { msgEl.textContent = 'Network error.'; msgEl.className = 'acc-msg acc-msg-error'; }
-    }
-}
-
-async function handleUpdateEmail(e) {
-    e.preventDefault();
-    const msgEl = document.getElementById('accEmailMsg');
-    const emailInput = document.getElementById('accEmailInput');
-    const email = emailInput ? emailInput.value.trim() : '';
-
-    if (!email) {
-        if (msgEl) { msgEl.textContent = 'Please enter a valid email address.'; msgEl.className = 'acc-msg acc-msg-error'; }
+    if (!phone || !isValidPhoneClient(phone)) {
+        if (msgEl) { msgEl.textContent = 'Phone number must be a valid 10-digit number (9 digits is not accepted).'; msgEl.className = 'acc-msg acc-msg-error'; }
         return;
     }
 
     try {
-        const res = await fetch(`${AUTH_API}/update-email`, {
+        const res = await fetch(`${AUTH_API}/update-phone`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
-            body: JSON.stringify({ email })
+            body: JSON.stringify({ phone })
         });
         const data = await res.json();
         if (res.ok) {
-            if (currentUser) {
-                currentUser.email = data.email;
-                currentUser.emailVerified = !!data.emailVerified;
-            }
-            const emDisplayEl = document.getElementById('accEmailDisplay');
-            if (emDisplayEl) emDisplayEl.textContent = data.email;
-            syncAccountEmailVerificationUI();
-            if (msgEl) { msgEl.textContent = data.message || 'Email saved! Enter OTP to verify.'; msgEl.className = 'acc-msg acc-msg-success'; }
-            showToast("Email saved! Enter OTP to verify.", "info");
+            if (currentUser) currentUser.phone = data.phone;
+            const phDisplayEl = document.getElementById('accPhoneDisplay');
+            if (phDisplayEl) phDisplayEl.textContent = data.phone;
+            if (phoneInput) phoneInput.value = data.phone;
+            if (msgEl) { msgEl.textContent = data.message || 'Phone number updated!'; msgEl.className = 'acc-msg acc-msg-success'; }
+            showToast("Phone number saved!", "success");
         } else {
-            if (msgEl) { msgEl.textContent = data.message || 'Failed to update email.'; msgEl.className = 'acc-msg acc-msg-error'; }
+            if (msgEl) { msgEl.textContent = data.message || 'Failed to update phone number.'; msgEl.className = 'acc-msg acc-msg-error'; }
         }
     } catch (_) {
         if (msgEl) { msgEl.textContent = 'Network error.'; msgEl.className = 'acc-msg acc-msg-error'; }

@@ -7,7 +7,7 @@
     <!-- Google Material Symbols -->
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
     <!-- Apple Minimalist CSS -->
-    <link rel="stylesheet" href="style.css?v=20261204e">
+    <link rel="stylesheet" href="style.css?v=20261204f">
 </head>
 <body>
 
@@ -377,7 +377,7 @@
           <div class="account-hero-meta">
             <span id="accUsername" class="account-handle">@user</span>
             <span class="account-dot" aria-hidden="true">&bull;</span>
-            <span id="accEmailDisplay" class="account-email-sub">No recovery email</span>
+            <span id="accPhoneDisplay" class="account-email-sub">No phone number added</span>
           </div>
           <div id="accStatsBadge" class="account-stats-pill">0 Saved Recipes &bull; 0 Planned Meals</div>
         </div>
@@ -410,43 +410,27 @@
         <div id="accUsernameMsg" class="acc-msg" role="status" aria-live="polite"></div>
       </form>
 
-      <!-- Recovery Email & Verification Card -->
-      <div class="account-section-card">
+      <!-- Phone Number Card -->
+      <form onsubmit="handleUpdatePhone(event)" class="account-section-card">
         <div class="account-section-head">
-          <span class="material-symbols-outlined account-sec-icon" aria-hidden="true">mail</span>
-          <div style="flex:1;">
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-              <h3>Recovery Email</h3>
-              <span id="accEmailVerifiedBadge" class="email-status-pill unverified">Unverified</span>
-            </div>
-            <p>Verified real email used for password recovery.</p>
+          <span class="material-symbols-outlined account-sec-icon" aria-hidden="true">call</span>
+          <div>
+            <h3>Phone Number</h3>
+            <p>Used to sign in and recover your password if you forget it.</p>
           </div>
         </div>
-        <form onsubmit="handleUpdateEmail(event)" class="account-inline-row">
+        <div class="account-inline-row">
           <div class="input-with-icon" style="flex:1; min-width:200px;">
-            <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">alternate_email</span>
-            <input type="email" id="accEmailInput" placeholder="Enter real email (you@gmail.com)" autocomplete="email" onblur="validateAccountEmailLive()" required>
+            <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">call</span>
+            <input type="tel" id="accPhoneInput" minlength="10" maxlength="16" placeholder="e.g. 9876543210 or +919876543210" autocomplete="tel" oninput="validateAccountPhoneLive()" onblur="validateAccountPhoneLive()" required>
           </div>
           <button type="submit" class="btn-submit btn-primary btn-sm" style="white-space:nowrap;">
             <span class="material-symbols-outlined" aria-hidden="true">save</span>
-            <span>Save Email</span>
+            <span>Save Phone</span>
           </button>
-        </form>
-        <div id="accVerifyOtpBox" class="acc-verify-box" style="display:none;">
-          <div style="font-size:0.8rem; color:var(--text-secondary); font-weight:600;">
-            Verify your email with the 6-digit OTP:
-          </div>
-          <form onsubmit="verifyAccountEmailOtp(event)" class="account-inline-row" style="margin-top:8px;">
-            <div class="input-with-icon" style="flex:1; min-width:150px;">
-              <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">pin</span>
-              <input type="text" id="accVerifyOtpInput" inputmode="numeric" maxlength="6" placeholder="6-digit OTP" required>
-            </div>
-            <button type="submit" class="btn-submit btn-primary btn-sm">Verify</button>
-            <button type="button" class="btn-submit btn-secondary btn-sm" onclick="sendAccountVerificationOtp()">Send Code</button>
-          </form>
         </div>
-        <div id="accEmailMsg" class="acc-msg" role="status" aria-live="polite"></div>
-      </div>
+        <div id="accPhoneMsg" class="acc-msg" role="status" aria-live="polite"></div>
+      </form>
 
       <!-- Change Password Card -->
       <form onsubmit="handleChangePassword(event)" class="account-section-card">
@@ -509,6 +493,6 @@
 </dialog>
 
 <!-- Custom JavaScript -->
-<script src="script.js?v=20261204e"></script>
+<script src="script.js?v=20261204g"></script>
 </body>
 </html>

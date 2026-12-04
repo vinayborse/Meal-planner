@@ -8,6 +8,7 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -19,8 +20,13 @@ import java.util.Map;
 public class DataInitializer {
 
     @Bean
-    CommandLineRunner initDatabase(RecipeRepository recipeRepository, ObjectMapper objectMapper) {
+    CommandLineRunner initDatabase(RecipeRepository recipeRepository, ObjectMapper objectMapper, JdbcTemplate jdbcTemplate) {
         return args -> {
+            // Ensure legacy H2 schemas created with email NOT NULL allow phone-only registration
+            try {
+                jdbcTemplate.execute("ALTER TABLE users ALTER COLUMN email SET NULL");
+            } catch (Exception ignored) {
+            }
             List<Recipe> existingStarters = recipeRepository.findByUserIdIsNull();
             try {
                 ClassPathResource resource = new ClassPathResource("recipes.json");

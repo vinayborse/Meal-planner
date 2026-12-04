@@ -1,13 +1,9 @@
 /**
  * SMART RECIPE PLANNER & MEAL ORGANIZER
- * Authentication & Account Controller (Session-Based)
+ * Authentication & Account Controller (Session-Based + Phone Number)
  */
 
 const API_BASE = "/api/auth";
-
-// =============================================================================
-// UI FEEDBACK
-// =============================================================================
 
 function setAuthMessage(text, type = 'info') {
     const msg = document.getElementById('authMessage');
@@ -43,34 +39,39 @@ function escapeHtml(text) {
         .replace(/'/g, "&#039;");
 }
 
-// =============================================================================
-// TAB SWITCHING & PASSWORD TOGGLE
-// =============================================================================
+function isValidPhoneClient(raw) {
+    const cleaned = raw.trim().replace(/[\s\-()]+/g, '');
+    if (cleaned.startsWith('0')) return false;
+    if (cleaned.startsWith('+91')) return /^\+91[6-9][0-9]{9}$/.test(cleaned);
+    if (cleaned.startsWith('+')) return /^\+[1-9][0-9]{9,14}$/.test(cleaned);
+    if (cleaned.length === 12 && cleaned.startsWith('91')) return /^91[6-9][0-9]{9}$/.test(cleaned);
+    return /^[1-9][0-9]{9}$/.test(cleaned);
+}
 
-let forgotOtpSent = false;
-let pendingVerifyEmail = '';
-
-async function validateEmailInputLive(inputId, statusId) {
+async function validatePhoneInputLive(inputId, statusId) {
     const input = document.getElementById(inputId);
     const status = document.getElementById(statusId);
     if (!input || !status) return false;
-    const email = input.value.trim();
-    if (!email) {
+    const phone = input.value.trim();
+    if (!phone) {
         status.textContent = '';
         return false;
     }
-    status.style.color = 'var(--text-muted)';
-    status.textContent = 'Checking email domain...';
+    if (!isValidPhoneClient(phone)) {
+        status.style.color = '#D32F2F';
+        status.textContent = '✕ Enter a valid 10-digit phone number (9 digits is not accepted).';
+        return false;
+    }
     try {
-        const res = await fetch(`${API_BASE}/check-email?email=${encodeURIComponent(email)}`, { credentials: 'include' });
+        const res = await fetch(`${API_BASE}/check-phone?phone=${encodeURIComponent(phone)}`, { credentials: 'include' });
         const data = await res.json();
         if (data.valid) {
             status.style.color = '#0E8345';
-            status.textContent = '✓ ' + (data.message || 'Valid email address.');
+            status.textContent = '✓ ' + (data.message || 'Valid phone number.');
             return true;
         } else {
             status.style.color = '#D32F2F';
-            status.textContent = '✕ ' + (data.message || 'Invalid email address.');
+            status.textContent = '✕ ' + (data.message || 'Invalid phone number.');
             return false;
         }
     } catch (_) {
@@ -79,18 +80,17 @@ async function validateEmailInputLive(inputId, statusId) {
     }
 }
 
-function switchTab(tab, targetEmail = '') {
+function switchTab(tab) {
     const loginForm = document.getElementById('loginForm');
     const regForm = document.getElementById('registerForm');
     const forgotForm = document.getElementById('forgotForm');
-    const verifyForm = document.getElementById('verifyEmailForm');
     const tabsWrapper = document.querySelector('.auth-tabs-wrapper');
     const tabs = document.querySelectorAll('.auth-tab-btn');
     const indicator = document.getElementById('tabIndicator');
 
     setAuthMessage('');
 
-    [loginForm, regForm, forgotForm, verifyForm].forEach(f => f && f.classList.add('hidden'));
+    [loginForm, regForm, forgotForm].forEach(f => f && f.classList.add('hidden'));
 
     if (tab === 'login') {
         if (tabsWrapper) tabsWrapper.classList.remove('hidden');
@@ -107,27 +107,9 @@ function switchTab(tab, targetEmail = '') {
         if (indicator) indicator.classList.add('signup-active');
         document.getElementById('regUsername')?.focus();
     } else if (tab === 'forgot') {
-        forgotOtpSent = false;
         if (tabsWrapper) tabsWrapper.classList.add('hidden');
         if (forgotForm) forgotForm.classList.remove('hidden');
-        const step2 = document.getElementById('forgotResetStep');
-        const btn = document.getElementById('forgotSubmitBtn');
-        const emailEl = document.getElementById('forgotEmail');
-        const otpEl = document.getElementById('forgotOtp');
-        const newPwdEl = document.getElementById('forgotNewPwd');
-        if (step2) step2.classList.add('hidden');
-        if (otpEl) { otpEl.value = ''; otpEl.required = false; }
-        if (newPwdEl) { newPwdEl.value = ''; newPwdEl.required = false; }
-        if (emailEl) { emailEl.readOnly = false; emailEl.focus(); }
-        if (btn) btn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">send</span> <span>Send Reset OTP</span>';
-    } else if (tab === 'verify') {
-        pendingVerifyEmail = targetEmail || pendingVerifyEmail;
-        if (tabsWrapper) tabsWrapper.classList.add('hidden');
-        if (verifyForm) verifyForm.classList.remove('hidden');
-        const targetEl = document.getElementById('verifyTargetEmail');
-        const otpEl = document.getElementById('verifyOtpCode');
-        if (targetEl) targetEl.textContent = pendingVerifyEmail;
-        if (otpEl) { otpEl.value = ''; otpEl.focus(); }
+        document.getElementById('forgotUsername')?.focus();
     }
 }
 
@@ -149,10 +131,6 @@ function togglePasswordVisibility(inputId, btn) {
     }
 }
 
-// =============================================================================
-// REDIRECT IF ALREADY LOGGED IN
-// =============================================================================
-
 async function checkAlreadyLoggedIn() {
     try {
         const res = await fetch(`${API_BASE}/me`, { credentials: 'include' });
@@ -169,17 +147,13 @@ document.addEventListener("DOMContentLoaded", () => {
     checkAlreadyLoggedIn();
 });
 
-// =============================================================================
-// FORM HANDLERS (LOGIN & REGISTER)
-// =============================================================================
-
 async function handleLogin(e) {
     e.preventDefault();
     const username = document.getElementById('loginUsername').value.trim();
     const password = document.getElementById('loginPassword').value;
 
     if (!username || !password) {
-        setAuthMessage("Please enter both username and password.", "error");
+        setAuthMessage("Please enter username/phone and password.", "error");
         return;
     }
 
@@ -200,11 +174,8 @@ async function handleLogin(e) {
             setTimeout(() => {
                 window.location.href = "index.html";
             }, 600);
-        } else if (response.status === 403 && data.requiresVerification) {
-            switchTab('verify', data.email || username);
-            setAuthMessage(data.message || "Please verify your email first.", "info");
         } else {
-            setAuthMessage(data.message || "Invalid username or password!", "error");
+            setAuthMessage(data.message || "Invalid username/phone or password!", "error");
         }
     } catch (err) {
         setAuthMessage("Network or server connection error. Verify Spring Boot is running.", "error");
@@ -214,11 +185,16 @@ async function handleLogin(e) {
 async function handleRegister(e) {
     e.preventDefault();
     const username = document.getElementById('regUsername').value.trim();
-    const email = document.getElementById('regEmail') ? document.getElementById('regEmail').value.trim() : '';
+    const phone = document.getElementById('regPhone').value.trim();
     const password = document.getElementById('regPassword').value;
 
-    if (!username || !email || !password) {
-        setAuthMessage("Please enter username, recovery email, and password.", "error");
+    if (!username || !phone || !password) {
+        setAuthMessage("Please enter username, phone number, and password.", "error");
+        return;
+    }
+
+    if (!isValidPhoneClient(phone)) {
+        setAuthMessage("Phone number must be a valid 10-digit number (9 digits is not accepted).", "error");
         return;
     }
 
@@ -234,19 +210,30 @@ async function handleRegister(e) {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
-            body: JSON.stringify({ username, email, password })
+            body: JSON.stringify({ username, phone, password })
         });
 
         const data = await response.json();
 
         if (response.ok) {
-            if (data.requiresVerification) {
-                switchTab('verify', data.email || email);
-                setAuthMessage(data.message || "Enter the 6-digit verification code sent to your email.", "success");
-                return;
-            }
-            setAuthMessage("Account created! Redirecting...", "success");
-            setTimeout(() => { window.location.href = "index.html"; }, 600);
+            setAuthMessage("Account created! Signing you in...", "success");
+            try {
+                const loginRes = await fetch(`${API_BASE}/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ username, password })
+                });
+                if (loginRes.ok) {
+                    setTimeout(() => { window.location.href = "index.html"; }, 600);
+                    return;
+                }
+            } catch (_) {}
+
+            switchTab('login');
+            const loginUserInput = document.getElementById('loginUsername');
+            if (loginUserInput) loginUserInput.value = username;
+            setAuthMessage("Account created successfully! Please sign in.", "success");
         } else {
             setAuthMessage(data.message || "Registration failed.", "error");
         }
@@ -257,47 +244,12 @@ async function handleRegister(e) {
 
 async function handleForgotSubmit(e) {
     e.preventDefault();
-    const email = document.getElementById('forgotEmail').value.trim();
-    if (!email) {
-        setAuthMessage("Please enter your registered email.", "error");
-        return;
-    }
-
-    if (!forgotOtpSent) {
-        try {
-            setAuthMessage("Sending reset OTP...", "info");
-            const res = await fetch(`${API_BASE}/forgot-password`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email })
-            });
-            const data = await res.json();
-            if (res.ok) {
-                forgotOtpSent = true;
-                const step2 = document.getElementById('forgotResetStep');
-                const btn = document.getElementById('forgotSubmitBtn');
-                const otpEl = document.getElementById('forgotOtp');
-                const newPwdEl = document.getElementById('forgotNewPwd');
-                const emailEl = document.getElementById('forgotEmail');
-                if (emailEl) emailEl.readOnly = true;
-                if (step2) step2.classList.remove('hidden');
-                if (otpEl) { otpEl.required = true; otpEl.focus(); }
-                if (newPwdEl) newPwdEl.required = true;
-                if (btn) btn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">lock_reset</span> <span>Reset Password</span>';
-                setAuthMessage(data.message || "Reset OTP sent! Check your email.", "success");
-            } else {
-                setAuthMessage(data.message || "Could not send reset OTP.", "error");
-            }
-        } catch (_) {
-            setAuthMessage("Network error. Ensure Spring Boot is running.", "error");
-        }
-        return;
-    }
-
-    const otp = document.getElementById('forgotOtp').value.trim();
+    const username = document.getElementById('forgotUsername').value.trim();
+    const phone = document.getElementById('forgotPhone').value.trim();
     const newPassword = document.getElementById('forgotNewPwd').value;
-    if (!otp || !newPassword) {
-        setAuthMessage("Please enter both the 6-digit OTP and your new password.", "error");
+
+    if (!username || !phone || !newPassword) {
+        setAuthMessage("Please enter username, registered phone number, and new password.", "error");
         return;
     }
     if (newPassword.length < 4) {
@@ -306,75 +258,23 @@ async function handleForgotSubmit(e) {
     }
 
     try {
-        setAuthMessage("Resetting password...", "info");
-        const res = await fetch(`${API_BASE}/reset-password`, {
+        setAuthMessage("Verifying phone number & resetting password...", "info");
+        const res = await fetch(`${API_BASE}/forgot-password`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, otp, newPassword })
+            body: JSON.stringify({ username, phone, newPassword })
         });
         const data = await res.json();
         if (res.ok) {
-            setAuthMessage(data.message || "Password reset! Redirecting to Sign In...", "success");
+            setAuthMessage(data.message || "Password reset! Switching to Sign In...", "success");
             setTimeout(() => {
                 switchTab('login');
                 const loginInput = document.getElementById('loginUsername');
-                if (loginInput) loginInput.value = email;
+                if (loginInput) loginInput.value = username;
                 setAuthMessage("Password reset successful! Sign in with your new password.", "success");
             }, 900);
         } else {
-            setAuthMessage(data.message || "Invalid or expired OTP.", "error");
-        }
-    } catch (_) {
-        setAuthMessage("Network error. Ensure Spring Boot is running.", "error");
-    }
-}
-
-async function handleVerifyOtp(e) {
-    e.preventDefault();
-    const otp = document.getElementById('verifyOtpCode').value.trim();
-    if (!otp || otp.length < 4) {
-        setAuthMessage("Please enter the 6-digit verification code.", "error");
-        return;
-    }
-
-    try {
-        setAuthMessage("Verifying email...", "info");
-        const res = await fetch(`${API_BASE}/verify-otp`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({ email: pendingVerifyEmail, otp })
-        });
-        const data = await res.json();
-        if (res.ok) {
-            setAuthMessage("Email verified! Signing you in...", "success");
-            setTimeout(() => { window.location.href = "index.html"; }, 600);
-        } else {
-            setAuthMessage(data.message || "Invalid or expired verification code.", "error");
-        }
-    } catch (_) {
-        setAuthMessage("Network error. Ensure Spring Boot is running.", "error");
-    }
-}
-
-async function handleResendOtp() {
-    if (!pendingVerifyEmail) {
-        setAuthMessage("Missing email address to resend code.", "error");
-        return;
-    }
-    try {
-        setAuthMessage("Sending fresh verification code...", "info");
-        const res = await fetch(`${API_BASE}/resend-otp`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({ email: pendingVerifyEmail })
-        });
-        const data = await res.json();
-        if (res.ok) {
-            setAuthMessage(data.message || "Verification code re-sent!", "success");
-        } else {
-            setAuthMessage(data.message || "Could not resend OTP.", "error");
+            setAuthMessage(data.message || "Could not reset password.", "error");
         }
     } catch (_) {
         setAuthMessage("Network error. Ensure Spring Boot is running.", "error");
