@@ -1318,10 +1318,24 @@ input:focus, select:focus, textarea:focus {
 
 .recipe-actions {
     display: flex;
-    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
     margin-top: 14px;
     padding-top: 12px;
     border-top: 1px solid var(--divider);
+}
+
+.recipe-actions .btn-primary {
+    flex: 1 1 130px;
+    min-width: 0;
+    padding: 9px 14px;
+    font-size: 0.85rem;
+}
+
+.recipe-actions .btn-sm {
+    flex-shrink: 0;
+    padding: 8px 12px;
 }
 
 /* ==========================================================================
@@ -2003,6 +2017,77 @@ dialog:modal {
     border: 1px solid rgba(255, 107, 0, 0.22);
     border-radius: 12px;
     padding: 12px 14px;
+}
+
+.badge-servings {
+    background: rgba(14, 131, 69, 0.1);
+    color: #0E8345;
+    border: 1px solid rgba(14, 131, 69, 0.24);
+}
+
+.modal-servings-card {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 14px 16px;
+    margin-bottom: 14px;
+}
+
+.modal-servings-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.servings-stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.servings-step-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1px solid var(--border-strong);
+    background: #FFFFFF;
+    color: var(--text-primary);
+    font-size: 1.05rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s ease;
+}
+
+.servings-step-btn:hover {
+    background: var(--btn-primary-bg);
+    border-color: var(--btn-primary-bg);
+    color: #FFFFFF;
+}
+
+.servings-count-pill {
+    font-size: 0.86rem;
+    font-weight: 800;
+    color: #0E8345;
+    background: rgba(14, 131, 69, 0.1);
+    border: 1px solid rgba(14, 131, 69, 0.25);
+    padding: 4px 12px;
+    border-radius: var(--radius-pill);
+    min-width: 88px;
+    text-align: center;
+}
+
+.modal-ingredients-box {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--divider);
+    font-size: 0.85rem;
+    color: var(--text-body);
+    line-height: 1.5;
 }
 
 .badge-starter {

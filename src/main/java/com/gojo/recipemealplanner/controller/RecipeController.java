@@ -86,6 +86,9 @@ public class RecipeController {
         if (recipe.getPrepTime() == null || recipe.getPrepTime() <= 0) {
             recipe.setPrepTime(15); // default fallback
         }
+        if (recipe.getServings() == null || recipe.getServings() <= 0) {
+            recipe.setServings(2);
+        }
 
         recipe.setId(null);
         recipe.setUser(currentUser.get());
@@ -107,6 +110,9 @@ public class RecipeController {
         recipes.forEach(r -> {
             r.setId(null);
             r.setUser(owner);
+            if (r.getServings() == null || r.getServings() <= 0) {
+                r.setServings(2);
+            }
         });
         List<Recipe> savedRecipes = recipeRepository.saveAll(recipes);
         return ResponseEntity.status(HttpStatus.CREATED).body(savedRecipes);

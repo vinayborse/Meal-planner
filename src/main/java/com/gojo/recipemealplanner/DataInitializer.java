@@ -40,23 +40,32 @@ public class DataInitializer {
                         recipeRepository.saveAll(recipes);
                         System.out.println("Recipes updated with 200+ items in English & Hindi! Count: " + recipes.size());
                     } else {
-                        Map<String, String> imageByName = new HashMap<>();
+                        Map<String, Recipe> starterByName = new HashMap<>();
                         for (Recipe r : recipes) {
-                            if (r.getName() != null && r.getImageUrl() != null) {
-                                imageByName.put(r.getName(), r.getImageUrl());
+                            if (r.getName() != null) {
+                                starterByName.put(r.getName(), r);
                             }
                         }
                         List<Recipe> toUpdate = new ArrayList<>();
                         for (Recipe existing : existingStarters) {
-                            String updatedUrl = imageByName.get(existing.getName());
-                            if (updatedUrl != null && !updatedUrl.equals(existing.getImageUrl())) {
-                                existing.setImageUrl(updatedUrl);
+                            Recipe latest = starterByName.get(existing.getName());
+                            if (latest == null) continue;
+                            boolean changed = false;
+                            if (latest.getImageUrl() != null && !latest.getImageUrl().equals(existing.getImageUrl())) {
+                                existing.setImageUrl(latest.getImageUrl());
+                                changed = true;
+                            }
+                            if (!java.util.Objects.equals(latest.getServings(), existing.getServings())) {
+                                existing.setServings(latest.getServings());
+                                changed = true;
+                            }
+                            if (changed) {
                                 toUpdate.add(existing);
                             }
                         }
                         if (!toUpdate.isEmpty()) {
                             recipeRepository.saveAll(toUpdate);
-                            System.out.println("Synced recipe image URLs for " + toUpdate.size() + " starter recipes.");
+                            System.out.println("Synced recipe metadata for " + toUpdate.size() + " starter recipes.");
                         }
                     }
                 }

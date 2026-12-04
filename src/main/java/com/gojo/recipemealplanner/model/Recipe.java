@@ -21,6 +21,7 @@ public class Recipe {
     private Integer prepTime;
     private String mealType;
     private Integer calories;
+    private Integer servings;
     private String macros;
 
     @Column(length = 1500)
@@ -126,6 +127,14 @@ public class Recipe {
 
     public void setCalories(Integer calories) {
         this.calories = calories;
+    }
+
+    public Integer getServings() {
+        return servings;
+    }
+
+    public void setServings(Integer servings) {
+        this.servings = servings;
     }
 
     public String getMacros() {

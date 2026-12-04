@@ -565,6 +565,13 @@ document.getElementById("recipeForm").addEventListener("submit", async function(
         return;
     }
 
+    const servingsEl = document.getElementById("servings");
+    const rawServings = servingsEl ? parseInt(servingsEl.value, 10) : 2;
+    if (isNaN(rawServings) || rawServings <= 0) {
+        showToast("Please enter how many people this recipe serves (at least 1)!", "error");
+        return;
+    }
+
     const imageUrl = document.getElementById("recipeImageUrl") ? document.getElementById("recipeImageUrl").value.trim() : "";
     const instructionsHindi = document.getElementById("instructionsHindi") ? document.getElementById("instructionsHindi").value.trim() : "";
 
@@ -575,6 +582,7 @@ document.getElementById("recipeForm").addEventListener("submit", async function(
         prepTime: rawPrepTime,
         mealType: document.getElementById("mealType").value,
         calories: rawCalories,
+        servings: rawServings,
         macros: document.getElementById("macros").value.trim() || "N/A",
         imageUrl: imageUrl,
         ingredients: document.getElementById("ingredients").value.trim(),
@@ -652,6 +660,15 @@ function renderRecipes(list = recipes) {
 
         const ingLabel = isHi ? 'सामग्री:' : 'Ingredients:';
         const startCookText = isHi ? 'पकाना शुरू करें' : 'Start Cooking';
+        const deleteText = isHi ? 'हटाएं' : 'Delete';
+
+        const hasServings = (r.servings !== null && r.servings !== undefined && r.servings > 0);
+        const servingsText = hasServings
+            ? (isHi ? `${r.servings} लोग` : `${r.servings} ${r.servings === 1 ? 'Person' : 'People'}`)
+            : 'N/A';
+        const servingsTitle = hasServings
+            ? `Enough for ${r.servings} ${r.servings === 1 ? 'person' : 'people'}`
+            : 'Servings: N/A (Built-in recipe)';
 
         grid.innerHTML += `
             <div class="recipe-card" id="recipe-card-${r.id}">
@@ -667,8 +684,13 @@ function renderRecipes(list = recipes) {
                     ${subName ? `<span style="font-size:0.83rem; color:var(--text-muted); font-weight:500; margin-bottom:8px; display:block;">${escapeHtml(subName)}</span>` : ''}
                     <div class="badges-row">
                         <span class="badge badge-diet">${escapeHtml(dietLabel)}</span>
+                        <span class="badge badge-servings" title="${servingsTitle}"><span class="material-symbols-outlined" aria-hidden="true">group</span> ${servingsText}</span>
                         <span class="badge badge-time"><span class="material-symbols-outlined" aria-hidden="true">schedule</span> ${r.prepTime || 0} min</span>
                         <span class="badge badge-cal"><span class="material-symbols-outlined" aria-hidden="true">local_fire_department</span> ${r.calories || 0} kcal</span>
+                        ${r.isCustom
+                            ? `<span class="badge badge-custom" title="Stored privately in your account"><span class="material-symbols-outlined" aria-hidden="true">lock</span> My Recipe</span>`
+                            : `<span class="badge badge-starter" title="Built-in starter recipe (cannot be deleted)">Built-in</span>`
+                        }
                     </div>
                     <div class="recipe-macros">
                         <strong>Macros:</strong> ${escapeHtml(r.macros || 'P: N/A, C: N/A, F: N/A')}
@@ -677,18 +699,17 @@ function renderRecipes(list = recipes) {
                         <strong>${ingLabel}</strong> ${escapeHtml(displayIngredients)}
                     </p>
                     <div class="recipe-actions">
-                        <button type="button" class="btn-submit btn-primary" style="padding: 9px 18px; font-size: 0.86rem; flex: 1;" onclick="openCookMode(${r.id})">
+                        <button type="button" class="btn-submit btn-primary" onclick="openCookMode(${r.id})">
                             <span class="material-symbols-outlined" aria-hidden="true">skillet</span> <span>${startCookText}</span>
                         </button>
                         <button type="button" class="btn-submit btn-secondary btn-sm" aria-label="View Recipe Details for ${escapeHtml(displayName)}" title="Highlight Recipe" onclick="navigateToRecipe(${r.id})">
                             <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
                         </button>
                         ${r.isCustom
-                            ? `<span class="badge-custom" title="Stored privately in your account"><span class="material-symbols-outlined" style="font-size:0.88rem;" aria-hidden="true">lock</span> My Recipe</span>
-                               <button type="button" class="btn-submit btn-danger btn-sm" aria-label="Delete Recipe ${escapeHtml(displayName)}" title="Delete Recipe" onclick="deleteRecipe(${r.id})">
-                                   <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                            ? `<button type="button" class="btn-submit btn-danger btn-sm" aria-label="Delete Recipe ${escapeHtml(displayName)}" title="Delete Recipe" onclick="deleteRecipe(${r.id})">
+                                   <span class="material-symbols-outlined" aria-hidden="true">delete</span> <span>${deleteText}</span>
                                </button>`
-                            : `<span class="badge-starter" title="Built-in starter recipe (cannot be deleted)">Built-in</span>`
+                            : ''
                         }
                     </div>
                 </div>
@@ -773,9 +794,89 @@ async function deleteRecipe(id) {
 
 let currentCookingRecipe = null;
 let currentCookingLang = 'en'; // 'en' or 'hi'
+let currentCookingBaseServings = 2;
+let currentCookingServings = 2;
 let isSpeakingAll = false;
 let speakAllIndex = 0;
 let currentStepsList = [];
+
+function formatScaledNum(val) {
+    const rounded = Math.round(val * 100) / 100;
+    if (Number.isInteger(rounded)) return String(rounded);
+    const fracMap = { 0.25: '1/4', 0.33: '1/3', 0.5: '1/2', 0.67: '2/3', 0.75: '3/4' };
+    const whole = Math.floor(rounded);
+    const dec = Math.round((rounded - whole) * 100) / 100;
+    for (const [k, f] of Object.entries(fracMap)) {
+        if (Math.abs(dec - parseFloat(k)) < 0.04) {
+            return whole > 0 ? `${whole} ${f}` : f;
+        }
+    }
+    return String(Math.round(rounded * 10) / 10);
+}
+
+function scaleIngredientsText(text, ratio) {
+    if (!text || Math.abs(ratio - 1) < 0.001) return text || '';
+    return text.replace(/(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?)/g, (match) => {
+        let num;
+        if (match.includes('/')) {
+            const parts = match.trim().split(/\s+/);
+            if (parts.length === 2) {
+                const [n, d] = parts[1].split('/').map(Number);
+                num = Number(parts[0]) + (d ? n / d : 0);
+            } else {
+                const [n, d] = parts[0].split('/').map(Number);
+                num = d ? n / d : 0;
+            }
+        } else {
+            num = parseFloat(match);
+        }
+        if (isNaN(num) || num <= 0) return match;
+        return formatScaledNum(num * ratio);
+    });
+}
+
+function renderModalServingsAndIngredients() {
+    if (!currentCookingRecipe) return;
+    const countEl = document.getElementById("modalServingsCount");
+    const labelEl = document.getElementById("modalServingsLabel");
+    const boxEl = document.getElementById("modalIngredientsBox");
+    const stepBtns = document.querySelectorAll("#modalServingsCard .servings-step-btn");
+    const isHi = (currentCookingLang === 'hi');
+    const hasServings = (currentCookingBaseServings > 0);
+
+    if (labelEl) {
+        labelEl.textContent = isHi ? "कितने लोगों के लिए:" : "Enough for People:";
+    }
+    stepBtns.forEach(btn => {
+        btn.style.display = hasServings ? 'inline-flex' : 'none';
+    });
+    if (countEl) {
+        if (!hasServings) {
+            countEl.textContent = 'N/A';
+        } else {
+            countEl.textContent = isHi
+                ? `${currentCookingServings} लोग`
+                : `${currentCookingServings} ${currentCookingServings === 1 ? 'Person' : 'People'}`;
+        }
+    }
+    if (boxEl) {
+        const rawIng = isHi
+            ? (currentCookingRecipe.ingredientsHindi || currentCookingRecipe.ingredients)
+            : currentCookingRecipe.ingredients;
+        const ratio = hasServings ? (currentCookingServings / currentCookingBaseServings) : 1;
+        const scaled = scaleIngredientsText(rawIng || '', ratio);
+        const heading = isHi ? "सामग्री:" : "Ingredients:";
+        boxEl.innerHTML = `<strong>${heading}</strong> ${escapeHtml(scaled)}`;
+    }
+}
+
+function adjustCookServings(delta) {
+    if (!currentCookingRecipe || currentCookingBaseServings <= 0) return;
+    const next = Math.max(1, Math.min(50, currentCookingServings + delta));
+    if (next === currentCookingServings) return;
+    currentCookingServings = next;
+    renderModalServingsAndIngredients();
+}
 
 function setCookingLanguage(lang) {
     if (currentCookingLang === lang) return;
@@ -810,6 +911,7 @@ function setCookingLanguage(lang) {
     }
 
     if (currentCookingRecipe) {
+        renderModalServingsAndIngredients();
         renderModalSteps(currentCookingRecipe);
     }
 }
@@ -840,8 +942,12 @@ function openCookMode(id) {
     timerSeconds = currentRecipePrepTime;
     updateTimerDisplay();
 
+    currentCookingBaseServings = (r.servings && r.servings > 0) ? r.servings : 0;
+    currentCookingServings = currentCookingBaseServings;
+
     // Default cooking speech language to match active app language
     setCookingLanguage(globalAppLang || 'en');
+    renderModalServingsAndIngredients();
 
     const timerBtn = document.getElementById("timerToggleBtn");
     if (timerBtn) {
