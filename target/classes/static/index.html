@@ -7,9 +7,26 @@
     <!-- Google Material Symbols -->
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
     <!-- Apple Minimalist CSS -->
-    <link rel="stylesheet" href="style.css?v=20261202">
+    <link rel="stylesheet" href="style.css?v=20261204e">
 </head>
 <body>
+
+<!-- APP LOADING SCREEN -->
+<div id="appLoadingScreen" class="app-loader-overlay" role="status" aria-live="polite" aria-label="Loading Smart Recipe Planner">
+    <div class="app-loader-card">
+        <div class="app-loader-ring-wrap">
+            <div class="app-loader-ring"></div>
+            <div class="app-loader-icon-badge">
+                <span class="material-symbols-outlined" aria-hidden="true">restaurant_menu</span>
+            </div>
+        </div>
+        <h2 class="app-loader-title">Smart Recipe Planner</h2>
+        <p id="appLoaderText" class="app-loader-subtitle">Preparing your kitchen &amp; 220+ recipes...</p>
+        <div class="app-loader-progress-track" aria-hidden="true">
+            <div class="app-loader-progress-bar"></div>
+        </div>
+    </div>
+</div>
 
 <!-- NAVIGATION BAR (Dynamic Island) -->
 <header>
@@ -134,6 +151,14 @@
                         <option value="Vegan">Vegan</option>
                     </select>
                 </div>
+                <div class="input-with-icon">
+                    <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">folder_shared</span>
+                    <select id="filterScope" onchange="filterRecipes()" aria-label="Filter by recipe ownership">
+                        <option value="all">All Recipes</option>
+                        <option value="mine">My Saved Recipes</option>
+                        <option value="builtin">Built-in Recipes</option>
+                    </select>
+                </div>
             </div>
         </div>
 
@@ -154,7 +179,10 @@
 
         <!-- Add New Recipe Section -->
         <div class="card-box">
-            <h2><span class="material-symbols-outlined" aria-hidden="true">add_circle</span> Add New Recipe</h2>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+                <h2 style="margin-bottom:0;"><span class="material-symbols-outlined" aria-hidden="true">add_circle</span> Add New Recipe</h2>
+                <span id="addRecipeAccountNote" class="account-scope-pill">Sign in to save private recipes to your account</span>
+            </div>
             <form id="recipeForm">
                 <div class="form-grid">
                     <input type="text" id="recipeName" placeholder="Recipe Name" required aria-label="Recipe Name">
@@ -337,69 +365,150 @@
     </div>
 </div>
 
-<!-- ACCOUNT DETAILS DIALOG -->
-<dialog id="accountDialog" aria-labelledby="accDialogTitle" style="border-radius:18px; padding:0; border:1px solid var(--border-subtle); max-width:480px; width:94%; margin:auto; box-shadow:var(--shadow-modal);">
-  <div style="padding:28px 28px 24px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
-      <h2 id="accDialogTitle" style="font-size:1.3rem; font-weight:800; color:var(--text-primary); display:flex; align-items:center; gap:8px; margin:0;">
-        <span class="material-symbols-outlined" style="color:var(--btn-primary-bg);" aria-hidden="true">manage_accounts</span>
-        My Account
-      </h2>
-      <button type="button" onclick="closeAccountModal()" class="modal-close-btn" aria-label="Close account settings">
+<!-- ACCOUNT DETAILS DIALOG (Apple Glass Design) -->
+<dialog id="accountDialog" class="account-dialog" aria-labelledby="accDialogTitle">
+  <div class="account-modal-shell">
+    <!-- Profile Header Banner -->
+    <div class="account-hero-header">
+      <div class="account-hero-left">
+        <div id="accAvatarLetter" class="account-avatar" aria-hidden="true">U</div>
+        <div>
+          <h2 id="accDialogTitle" class="account-hero-title">My Account</h2>
+          <div class="account-hero-meta">
+            <span id="accUsername" class="account-handle">@user</span>
+            <span class="account-dot" aria-hidden="true">&bull;</span>
+            <span id="accEmailDisplay" class="account-email-sub">No recovery email</span>
+          </div>
+          <div id="accStatsBadge" class="account-stats-pill">0 Saved Recipes &bull; 0 Planned Meals</div>
+        </div>
+      </div>
+      <button type="button" onclick="closeAccountModal()" class="modal-close-btn" aria-label="Close account settings" title="Close">
         <span class="material-symbols-outlined" aria-hidden="true">close</span>
       </button>
     </div>
 
-    <!-- Account Info -->
-    <div style="background:var(--bg-subtle); border-radius:var(--radius-md); padding:16px 18px; margin-bottom:20px; border:1px solid var(--divider);">
-      <div style="font-size:0.85rem; color:var(--text-muted); margin-bottom:4px;">Username</div>
-      <div id="accUsername" style="font-weight:700; color:var(--text-primary); font-size:1rem;">-</div>
-      <div style="font-size:0.85rem; color:var(--text-muted); margin-top:10px; margin-bottom:4px;">Email</div>
-      <div id="accEmail" style="font-weight:600; color:var(--text-secondary); font-size:0.9rem;">-</div>
-    </div>
+    <div class="account-modal-body">
+      <!-- Username Card -->
+      <form onsubmit="handleUpdateUsername(event)" class="account-section-card">
+        <div class="account-section-head">
+          <span class="material-symbols-outlined account-sec-icon" aria-hidden="true">badge</span>
+          <div>
+            <h3>Username</h3>
+            <p>Change your account handle used across your profile and sign-in.</p>
+          </div>
+        </div>
+        <div class="account-inline-row">
+          <div class="input-with-icon" style="flex:1; min-width:200px;">
+            <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">person</span>
+            <input type="text" id="accUsernameInput" placeholder="Enter new username (min 2 chars)" autocomplete="username" minlength="2" required>
+          </div>
+          <button type="submit" class="btn-submit btn-primary btn-sm" style="white-space:nowrap;">
+            <span class="material-symbols-outlined" aria-hidden="true">save</span>
+            <span>Save Name</span>
+          </button>
+        </div>
+        <div id="accUsernameMsg" class="acc-msg" role="status" aria-live="polite"></div>
+      </form>
 
-    <!-- Change Password -->
-    <form onsubmit="handleChangePassword(event)" style="margin-bottom:20px;">
-      <h3 style="font-size:0.95rem; font-weight:700; color:var(--text-primary); margin-bottom:12px; display:flex; align-items:center; gap:7px;">
-        <span class="material-symbols-outlined" style="font-size:1.1rem; color:var(--btn-primary-bg);" aria-hidden="true">lock_reset</span>
-        Change Password
-      </h3>
-      <div style="display:grid; gap:10px; margin-bottom:10px;">
-        <input type="password" id="accCurrentPwd" placeholder="Current password" autocomplete="current-password"
-          style="padding:10px 14px; border:1px solid var(--border-subtle); border-radius:var(--radius-md); font-size:0.9rem; outline:none; font-family:var(--font-apple);" required>
-        <input type="password" id="accNewPwd" placeholder="New password (min 4 chars)" autocomplete="new-password"
-          style="padding:10px 14px; border:1px solid var(--border-subtle); border-radius:var(--radius-md); font-size:0.9rem; outline:none; font-family:var(--font-apple);" required>
+      <!-- Recovery Email & Verification Card -->
+      <div class="account-section-card">
+        <div class="account-section-head">
+          <span class="material-symbols-outlined account-sec-icon" aria-hidden="true">mail</span>
+          <div style="flex:1;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              <h3>Recovery Email</h3>
+              <span id="accEmailVerifiedBadge" class="email-status-pill unverified">Unverified</span>
+            </div>
+            <p>Verified real email used for password recovery.</p>
+          </div>
+        </div>
+        <form onsubmit="handleUpdateEmail(event)" class="account-inline-row">
+          <div class="input-with-icon" style="flex:1; min-width:200px;">
+            <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">alternate_email</span>
+            <input type="email" id="accEmailInput" placeholder="Enter real email (you@gmail.com)" autocomplete="email" onblur="validateAccountEmailLive()" required>
+          </div>
+          <button type="submit" class="btn-submit btn-primary btn-sm" style="white-space:nowrap;">
+            <span class="material-symbols-outlined" aria-hidden="true">save</span>
+            <span>Save Email</span>
+          </button>
+        </form>
+        <div id="accVerifyOtpBox" class="acc-verify-box" style="display:none;">
+          <div style="font-size:0.8rem; color:var(--text-secondary); font-weight:600;">
+            Verify your email with the 6-digit OTP:
+          </div>
+          <form onsubmit="verifyAccountEmailOtp(event)" class="account-inline-row" style="margin-top:8px;">
+            <div class="input-with-icon" style="flex:1; min-width:150px;">
+              <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">pin</span>
+              <input type="text" id="accVerifyOtpInput" inputmode="numeric" maxlength="6" placeholder="6-digit OTP" required>
+            </div>
+            <button type="submit" class="btn-submit btn-primary btn-sm">Verify</button>
+            <button type="button" class="btn-submit btn-secondary btn-sm" onclick="sendAccountVerificationOtp()">Send Code</button>
+          </form>
+        </div>
+        <div id="accEmailMsg" class="acc-msg" role="status" aria-live="polite"></div>
       </div>
-      <div id="accChangeMsg" class="acc-msg" role="status" aria-live="polite"></div>
-      <button type="submit" class="btn-submit btn-primary" style="margin-top:8px; padding:9px 18px; font-size:0.86rem;">
-        <span class="material-symbols-outlined" aria-hidden="true">check</span>
-        <span>Update Password</span>
-      </button>
-    </form>
 
-    <hr style="border:none; border-top:1px solid var(--divider); margin-bottom:18px;">
+      <!-- Change Password Card -->
+      <form onsubmit="handleChangePassword(event)" class="account-section-card">
+        <div class="account-section-head">
+          <span class="material-symbols-outlined account-sec-icon" aria-hidden="true">lock_reset</span>
+          <div>
+            <h3>Change Password</h3>
+            <p>Update your account password anytime.</p>
+          </div>
+        </div>
+        <div class="account-pwd-grid">
+          <div class="input-with-icon">
+            <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">lock</span>
+            <input type="password" id="accCurrentPwd" placeholder="Current password" autocomplete="current-password" class="has-toggle" required>
+            <button type="button" class="password-toggle-btn" onclick="toggleAccountPwd('accCurrentPwd', this)" aria-label="Show password">
+              <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
+            </button>
+          </div>
+          <div class="input-with-icon">
+            <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">password</span>
+            <input type="password" id="accNewPwd" placeholder="New password (min 4 chars)" autocomplete="new-password" class="has-toggle" required>
+            <button type="button" class="password-toggle-btn" onclick="toggleAccountPwd('accNewPwd', this)" aria-label="Show password">
+              <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
+            </button>
+          </div>
+        </div>
+        <div id="accChangeMsg" class="acc-msg" role="status" aria-live="polite"></div>
+        <button type="submit" class="btn-submit btn-primary btn-sm">
+          <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+          <span>Update Password</span>
+        </button>
+      </form>
 
-    <!-- Delete Account -->
-    <form onsubmit="handleDeleteAccount(event)">
-      <h3 style="font-size:0.95rem; font-weight:700; color:#D32F2F; margin-bottom:8px; display:flex; align-items:center; gap:7px;">
-        <span class="material-symbols-outlined" style="font-size:1.1rem; color:#D32F2F;" aria-hidden="true">delete_forever</span>
-        Delete Account
-      </h3>
-      <p style="font-size:0.83rem; color:var(--text-muted); margin-bottom:12px; line-height:1.5;">
-        Permanently deletes your account, all your saved recipes, and your weekly plans. This cannot be undone.
-      </p>
-      <input type="password" id="accDelPwd" placeholder="Enter your password to confirm" autocomplete="current-password"
-        style="width:100%; box-sizing:border-box; padding:10px 14px; border:1px solid rgba(211,47,47,0.35); border-radius:var(--radius-md); font-size:0.9rem; outline:none; font-family:var(--font-apple); margin-bottom:10px;" required>
-      <div id="accDelMsg" class="acc-msg" role="status" aria-live="polite"></div>
-      <button type="submit" class="btn-submit btn-danger" style="padding:9px 18px; font-size:0.86rem;">
-        <span class="material-symbols-outlined" aria-hidden="true">delete_forever</span>
-        <span>Delete My Account</span>
-      </button>
-    </form>
+      <!-- Danger Zone: Delete Account -->
+      <form onsubmit="handleDeleteAccount(event)" class="account-section-card account-danger-card">
+        <div class="account-section-head">
+          <span class="material-symbols-outlined account-sec-icon danger" aria-hidden="true">delete_forever</span>
+          <div>
+            <h3 style="color:#C62828;">Delete Account</h3>
+            <p>Permanently removes your account, custom recipes, and weekly plans.</p>
+          </div>
+        </div>
+        <div class="account-inline-row">
+          <div class="input-with-icon" style="flex:1; min-width:200px;">
+            <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">key</span>
+            <input type="password" id="accDelPwd" placeholder="Confirm with your password" autocomplete="current-password" class="has-toggle" required>
+            <button type="button" class="password-toggle-btn" onclick="toggleAccountPwd('accDelPwd', this)" aria-label="Show password">
+              <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
+            </button>
+          </div>
+          <button type="submit" class="btn-submit btn-danger btn-sm" style="white-space:nowrap;">
+            <span class="material-symbols-outlined" aria-hidden="true">delete_forever</span>
+            <span>Delete Account</span>
+          </button>
+        </div>
+        <div id="accDelMsg" class="acc-msg" role="status" aria-live="polite"></div>
+      </form>
+    </div>
   </div>
 </dialog>
 
 <!-- Custom JavaScript -->
-<script src="script.js?v=20261202b"></script>
+<script src="script.js?v=20261204e"></script>
 </body>
 </html>

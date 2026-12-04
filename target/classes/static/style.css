@@ -1819,6 +1819,192 @@ dialog:modal {
     color: #D32F2F;
 }
 
+.account-dialog {
+    width: min(94%, 560px);
+    max-height: 90vh;
+    margin: auto;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    border-radius: 24px;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(28px) saturate(180%);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    box-shadow: var(--shadow-modal);
+    overflow-y: auto;
+}
+
+.account-modal-shell {
+    display: flex;
+    flex-direction: column;
+}
+
+.account-hero-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 24px 26px 20px;
+    background: linear-gradient(135deg, rgba(255, 107, 0, 0.1), rgba(207, 233, 240, 0.45));
+    border-bottom: 1px solid var(--divider);
+}
+
+.account-hero-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.account-avatar {
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #FF6B00, #FF8E3C);
+    color: #FFFFFF;
+    font-size: 1.35rem;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 8px 18px rgba(255, 107, 0, 0.28);
+}
+
+.account-hero-title {
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: var(--text-primary);
+    margin: 0 0 2px;
+    letter-spacing: -0.02em;
+}
+
+.account-hero-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    margin-bottom: 8px;
+}
+
+.account-handle {
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.account-email-sub {
+    color: var(--text-muted);
+    word-break: break-word;
+}
+
+.account-stats-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.85);
+    border: 1px solid var(--border-strong);
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+}
+
+.account-modal-body {
+    padding: 20px 26px 26px;
+    display: grid;
+    gap: 16px;
+}
+
+.account-section-card {
+    background: #FAFAFC;
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    padding: 18px;
+    display: grid;
+    gap: 12px;
+}
+
+.account-danger-card {
+    background: rgba(255, 59, 48, 0.04);
+    border-color: rgba(211, 47, 47, 0.25);
+}
+
+.account-section-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.account-sec-icon {
+    font-size: 22px;
+    color: var(--btn-primary-bg);
+    margin-top: 2px;
+}
+
+.account-sec-icon.danger {
+    color: #D32F2F;
+}
+
+.account-section-head h3 {
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0 0 2px;
+}
+
+.account-section-head p {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin: 0;
+    line-height: 1.4;
+}
+
+.account-inline-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.account-pwd-grid {
+    display: grid;
+    gap: 10px;
+}
+
+.account-section-card .acc-msg {
+    min-height: 0;
+    margin: 0;
+}
+
+.email-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: var(--radius-pill);
+}
+
+.email-status-pill.verified {
+    background: rgba(14, 131, 69, 0.12);
+    color: #0E8345;
+    border: 1px solid rgba(14, 131, 69, 0.28);
+}
+
+.email-status-pill.unverified {
+    background: rgba(255, 149, 0, 0.14);
+    color: #B25000;
+    border: 1px solid rgba(255, 149, 0, 0.32);
+}
+
+.acc-verify-box {
+    background: rgba(255, 107, 0, 0.06);
+    border: 1px solid rgba(255, 107, 0, 0.22);
+    border-radius: 12px;
+    padding: 12px 14px;
+}
+
 .badge-starter {
     background: #F5F5F7;
     color: var(--text-muted);
@@ -1830,4 +2016,164 @@ dialog:modal {
     display: inline-flex;
     align-items: center;
     white-space: nowrap;
+}
+
+.badge-custom {
+    background: rgba(255, 107, 0, 0.12);
+    color: #D95400;
+    border: 1px solid rgba(255, 107, 0, 0.28);
+    font-size: 0.72rem;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+.account-scope-pill {
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: var(--radius-pill);
+    background: #F5F5F7;
+    color: var(--text-secondary);
+    border: 1px solid var(--border-strong);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.account-scope-pill.signed-in {
+    background: rgba(14, 131, 69, 0.1);
+    color: #0E8345;
+    border-color: rgba(14, 131, 69, 0.28);
+}
+
+/* ==========================================================================
+   APP LOADING SCREEN (Apple Glass + Culinary Orange)
+   ========================================================================== */
+.app-loader-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background-color: var(--bg-jade-base);
+    background-image: var(--bg-jade-sky);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.42s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.42s ease;
+}
+
+.app-loader-overlay.app-loader-hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.app-loader-card {
+    width: 100%;
+    max-width: 360px;
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    border-radius: 24px;
+    padding: 36px 28px 32px;
+    text-align: center;
+    box-shadow: var(--shadow-modal);
+    animation: loaderCardPop 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes loaderCardPop {
+    from { opacity: 0; transform: scale(0.95) translateY(8px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.app-loader-ring-wrap {
+    position: relative;
+    width: 82px;
+    height: 82px;
+    margin: 0 auto 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.app-loader-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 3.5px solid rgba(255, 107, 0, 0.16);
+    border-top-color: var(--btn-primary-bg);
+    border-right-color: var(--btn-primary-hover);
+    animation: appLoaderSpin 0.95s linear infinite;
+}
+
+@keyframes appLoaderSpin {
+    to { transform: rotate(360deg); }
+}
+
+.app-loader-icon-badge {
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #FF6B00, #FF8E3C);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 8px 20px rgba(255, 107, 0, 0.3);
+    animation: appLoaderPulse 1.8s ease-in-out infinite;
+}
+
+.app-loader-icon-badge .material-symbols-outlined {
+    font-size: 28px;
+}
+
+@keyframes appLoaderPulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.06); }
+}
+
+.app-loader-title {
+    font-size: 1.32rem;
+    font-weight: 800;
+    color: var(--text-primary);
+    letter-spacing: -0.02em;
+    margin-bottom: 6px;
+}
+
+.app-loader-subtitle {
+    font-size: 0.88rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    margin-bottom: 20px;
+}
+
+.app-loader-progress-track {
+    width: 100%;
+    height: 5px;
+    border-radius: var(--radius-pill);
+    background: rgba(0, 0, 0, 0.08);
+    overflow: hidden;
+}
+
+.app-loader-progress-bar {
+    width: 45%;
+    height: 100%;
+    border-radius: var(--radius-pill);
+    background: linear-gradient(90deg, #FF6B00, #FF9E44, #FF6B00);
+    animation: appLoaderSlide 1.35s ease-in-out infinite;
+}
+
+@keyframes appLoaderSlide {
+    0% { transform: translateX(-110%); }
+    100% { transform: translateX(260%); }
 }

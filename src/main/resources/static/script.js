@@ -44,14 +44,56 @@ function setAppLanguage(lang) {
 }
 
 // =============================================================================
+// LOADING SCREEN CONTROLLER
+// =============================================================================
+
+const loaderShownAt = Date.now();
+
+function showLoadingScreen(message) {
+    const overlay = document.getElementById("appLoadingScreen");
+    const textEl = document.getElementById("appLoaderText");
+    if (textEl && message) {
+        textEl.textContent = message;
+    }
+    if (overlay) {
+        overlay.classList.remove("app-loader-hidden");
+    }
+}
+
+function hideLoadingScreen() {
+    const overlay = document.getElementById("appLoadingScreen");
+    if (!overlay || overlay.classList.contains("app-loader-hidden")) return;
+
+    const elapsed = Date.now() - loaderShownAt;
+    const minDisplayMs = 450;
+    const delay = Math.max(0, minDisplayMs - elapsed);
+
+    setTimeout(() => {
+        overlay.classList.add("app-loader-hidden");
+    }, delay);
+}
+
+// =============================================================================
 // INITIALIZATION
 // =============================================================================
 
 document.addEventListener("DOMContentLoaded", async () => {
-    await initAuthStatus();
-    setAppLanguage(globalAppLang);
-    fetchRecipes();
-    fetchPlans();
+    const textEl = document.getElementById("appLoaderText");
+    if (textEl && globalAppLang === 'hi') {
+        textEl.textContent = "आपकी रेसिपी और मील प्लान लोड हो रहे हैं...";
+    }
+
+    // Safety fallback so loading screen never stays stuck on slow/offline networks
+    const safetyTimer = setTimeout(hideLoadingScreen, 6000);
+
+    try {
+        await initAuthStatus();
+        setAppLanguage(globalAppLang);
+        await Promise.all([fetchRecipes(), fetchPlans()]);
+    } finally {
+        clearTimeout(safetyTimer);
+        hideLoadingScreen();
+    }
 
     // Support pressing Enter key in ingredient finder
     const ingInput = document.getElementById("findIngredientsInput");
@@ -125,7 +167,12 @@ async function initAuthStatus() {
         const data = await res.json();
 
         if (data.authenticated) {
-            currentUser = { id: data.id, username: data.username, email: data.email };
+            currentUser = {
+                id: data.id,
+                username: data.username,
+                email: data.email,
+                emailVerified: !!data.emailVerified
+            };
             const displayName = currentUser.username || 'User';
             const displayEmail = (currentUser.email && !currentUser.email.endsWith('@local')) ? `(${escapeHtml(currentUser.email)})` : '';
 
@@ -163,6 +210,19 @@ async function initAuthStatus() {
             `;
         }
     }
+    updateAddRecipeAccountNote();
+}
+
+function updateAddRecipeAccountNote() {
+    const note = document.getElementById("addRecipeAccountNote");
+    if (!note) return;
+    if (currentUser) {
+        note.className = "account-scope-pill signed-in";
+        note.innerHTML = `<span class="material-symbols-outlined" style="font-size:1rem;" aria-hidden="true">lock</span> <span>Saved only in @${escapeHtml(currentUser.username)}'s account</span>`;
+    } else {
+        note.className = "account-scope-pill";
+        note.innerHTML = `<span class="material-symbols-outlined" style="font-size:1rem;" aria-hidden="true">lock</span> <a href="login.html" style="color:inherit; text-decoration:underline;">Sign in</a> <span>to save private recipes to your account</span>`;
+    }
 }
 
 async function handleLogout() {
@@ -172,6 +232,8 @@ async function handleLogout() {
     currentUser = null;
     recipes = [];
     weeklyPlans = [];
+    const scopeSelect = document.getElementById("filterScope");
+    if (scopeSelect) scopeSelect.value = "all";
     await initAuthStatus();
     await fetchRecipes();
     renderPlanner();
@@ -187,17 +249,49 @@ function openAccountModal() {
     if (!dialog) return;
     ['accCurrentPwd', 'accNewPwd', 'accDelPwd'].forEach(id => {
         const el = document.getElementById(id);
-        if (el) el.value = '';
+        if (el) {
+            el.value = '';
+            el.type = 'password';
+        }
     });
-    const changeMsg = document.getElementById('accChangeMsg');
-    const delMsg = document.getElementById('accDelMsg');
-    if (changeMsg) changeMsg.textContent = '';
-    if (delMsg) delMsg.textContent = '';
+    dialog.querySelectorAll('.password-toggle-btn .material-symbols-outlined').forEach(ic => {
+        ic.textContent = 'visibility';
+    });
+    ['accUsernameMsg', 'accEmailMsg', 'accChangeMsg', 'accDelMsg'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.textContent = '';
+            el.className = 'acc-msg';
+        }
+    });
+
     const unEl = document.getElementById('accUsername');
-    const emEl = document.getElementById('accEmail');
+    const unInputEl = document.getElementById('accUsernameInput');
+    const emDisplayEl = document.getElementById('accEmailDisplay');
+    const emInputEl = document.getElementById('accEmailInput');
+    const avatarEl = document.getElementById('accAvatarLetter');
+    const statsEl = document.getElementById('accStatsBadge');
+
     if (currentUser) {
-        if (unEl) unEl.textContent = currentUser.username || '-';
-        if (emEl) emEl.textContent = (currentUser.email && !currentUser.email.endsWith('@local')) ? currentUser.email : '-';
+        const uname = currentUser.username || 'User';
+        const hasRealEmail = currentUser.email && !currentUser.email.endsWith('@local');
+        if (avatarEl) avatarEl.textContent = uname.charAt(0).toUpperCase();
+        if (unEl) unEl.textContent = '@' + uname;
+        if (unInputEl) unInputEl.value = uname;
+        if (emDisplayEl) emDisplayEl.textContent = hasRealEmail ? currentUser.email : 'No recovery email added';
+        if (emInputEl) emInputEl.value = hasRealEmail ? currentUser.email : '';
+    }
+    syncAccountEmailVerificationUI();
+    if (statsEl) {
+        const customCount = recipes.filter(r => r.isCustom).length;
+        statsEl.textContent = `${customCount} Saved ${customCount === 1 ? 'Recipe' : 'Recipes'} • ${weeklyPlans.length} Planned ${weeklyPlans.length === 1 ? 'Meal' : 'Meals'}`;
+    }
+
+    if (!dialog.dataset.backdropWired) {
+        dialog.addEventListener('click', (e) => {
+            if (e.target === dialog) closeAccountModal();
+        });
+        dialog.dataset.backdropWired = 'true';
     }
     dialog.showModal();
 }
@@ -205,6 +299,184 @@ function openAccountModal() {
 function closeAccountModal() {
     const dialog = document.getElementById('accountDialog');
     if (dialog) dialog.close();
+}
+
+function toggleAccountPwd(inputId, btn) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    const icon = btn.querySelector('.material-symbols-outlined');
+    if (input.type === 'password') {
+        input.type = 'text';
+        if (icon) icon.textContent = 'visibility_off';
+    } else {
+        input.type = 'password';
+        if (icon) icon.textContent = 'visibility';
+    }
+}
+
+async function handleUpdateUsername(e) {
+    e.preventDefault();
+    const msgEl = document.getElementById('accUsernameMsg');
+    const input = document.getElementById('accUsernameInput');
+    const username = input ? input.value.trim() : '';
+
+    if (!username || username.length < 2) {
+        if (msgEl) { msgEl.textContent = 'Username must be at least 2 characters long.'; msgEl.className = 'acc-msg acc-msg-error'; }
+        return;
+    }
+
+    try {
+        const res = await fetch(`${AUTH_API}/update-username`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ username })
+        });
+        const data = await res.json();
+        if (res.ok) {
+            if (currentUser) currentUser.username = data.username;
+            const unEl = document.getElementById('accUsername');
+            const avatarEl = document.getElementById('accAvatarLetter');
+            if (unEl) unEl.textContent = '@' + data.username;
+            if (avatarEl) avatarEl.textContent = data.username.charAt(0).toUpperCase();
+            await initAuthStatus();
+            if (msgEl) { msgEl.textContent = data.message || 'Username updated!'; msgEl.className = 'acc-msg acc-msg-success'; }
+            showToast("Username updated!", "success");
+        } else {
+            if (msgEl) { msgEl.textContent = data.message || 'Failed to update username.'; msgEl.className = 'acc-msg acc-msg-error'; }
+        }
+    } catch (_) {
+        if (msgEl) { msgEl.textContent = 'Network error.'; msgEl.className = 'acc-msg acc-msg-error'; }
+    }
+}
+
+function syncAccountEmailVerificationUI() {
+    const badge = document.getElementById('accEmailVerifiedBadge');
+    const verifyBox = document.getElementById('accVerifyOtpBox');
+    const otpInput = document.getElementById('accVerifyOtpInput');
+    const hasRealEmail = currentUser && currentUser.email && !currentUser.email.endsWith('@local');
+
+    if (badge) {
+        if (currentUser && currentUser.emailVerified) {
+            badge.className = 'email-status-pill verified';
+            badge.textContent = '✓ Verified';
+        } else {
+            badge.className = 'email-status-pill unverified';
+            badge.textContent = hasRealEmail ? 'Unverified' : 'Not Added';
+        }
+    }
+    if (verifyBox) {
+        verifyBox.style.display = (hasRealEmail && !(currentUser && currentUser.emailVerified)) ? 'block' : 'none';
+    }
+    if (otpInput) otpInput.value = '';
+}
+
+async function validateAccountEmailLive() {
+    const emailInput = document.getElementById('accEmailInput');
+    const msgEl = document.getElementById('accEmailMsg');
+    if (!emailInput || !msgEl) return true;
+    const email = emailInput.value.trim();
+    if (!email) {
+        msgEl.textContent = '';
+        msgEl.className = 'acc-msg';
+        return false;
+    }
+    try {
+        const res = await fetch(`${AUTH_API}/check-email?email=${encodeURIComponent(email)}`, { credentials: 'include' });
+        const data = await res.json();
+        if (data.valid) {
+            msgEl.textContent = '✓ ' + (data.message || 'Valid email address.');
+            msgEl.className = 'acc-msg acc-msg-success';
+            return true;
+        } else {
+            msgEl.textContent = '✕ ' + (data.message || 'Invalid email address.');
+            msgEl.className = 'acc-msg acc-msg-error';
+            return false;
+        }
+    } catch (_) {
+        return true;
+    }
+}
+
+async function sendAccountVerificationOtp() {
+    const msgEl = document.getElementById('accEmailMsg');
+    try {
+        const res = await fetch(`${AUTH_API}/resend-otp`, { method: 'POST', credentials: 'include' });
+        const data = await res.json();
+        if (res.ok) {
+            if (msgEl) { msgEl.textContent = data.message || 'Verification code sent!'; msgEl.className = 'acc-msg acc-msg-success'; }
+            showToast("Verification code sent!", "success");
+        } else {
+            if (msgEl) { msgEl.textContent = data.message || 'Could not send code.'; msgEl.className = 'acc-msg acc-msg-error'; }
+        }
+    } catch (_) {
+        if (msgEl) { msgEl.textContent = 'Network error.'; msgEl.className = 'acc-msg acc-msg-error'; }
+    }
+}
+
+async function verifyAccountEmailOtp(e) {
+    e.preventDefault();
+    const msgEl = document.getElementById('accEmailMsg');
+    const otpInput = document.getElementById('accVerifyOtpInput');
+    const otp = otpInput ? otpInput.value.trim() : '';
+    if (!otp) return;
+
+    try {
+        const res = await fetch(`${AUTH_API}/verify-otp`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ otp })
+        });
+        const data = await res.json();
+        if (res.ok) {
+            if (currentUser) currentUser.emailVerified = true;
+            syncAccountEmailVerificationUI();
+            if (msgEl) { msgEl.textContent = data.message || 'Email verified!'; msgEl.className = 'acc-msg acc-msg-success'; }
+            showToast("Email verified!", "success");
+        } else {
+            if (msgEl) { msgEl.textContent = data.message || 'Invalid or expired OTP.'; msgEl.className = 'acc-msg acc-msg-error'; }
+        }
+    } catch (_) {
+        if (msgEl) { msgEl.textContent = 'Network error.'; msgEl.className = 'acc-msg acc-msg-error'; }
+    }
+}
+
+async function handleUpdateEmail(e) {
+    e.preventDefault();
+    const msgEl = document.getElementById('accEmailMsg');
+    const emailInput = document.getElementById('accEmailInput');
+    const email = emailInput ? emailInput.value.trim() : '';
+
+    if (!email) {
+        if (msgEl) { msgEl.textContent = 'Please enter a valid email address.'; msgEl.className = 'acc-msg acc-msg-error'; }
+        return;
+    }
+
+    try {
+        const res = await fetch(`${AUTH_API}/update-email`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ email })
+        });
+        const data = await res.json();
+        if (res.ok) {
+            if (currentUser) {
+                currentUser.email = data.email;
+                currentUser.emailVerified = !!data.emailVerified;
+            }
+            const emDisplayEl = document.getElementById('accEmailDisplay');
+            if (emDisplayEl) emDisplayEl.textContent = data.email;
+            syncAccountEmailVerificationUI();
+            if (msgEl) { msgEl.textContent = data.message || 'Email saved! Enter OTP to verify.'; msgEl.className = 'acc-msg acc-msg-success'; }
+            showToast("Email saved! Enter OTP to verify.", "info");
+        } else {
+            if (msgEl) { msgEl.textContent = data.message || 'Failed to update email.'; msgEl.className = 'acc-msg acc-msg-error'; }
+        }
+    } catch (_) {
+        if (msgEl) { msgEl.textContent = 'Network error.'; msgEl.className = 'acc-msg acc-msg-error'; }
+    }
 }
 
 async function handleChangePassword(e) {
@@ -303,7 +575,7 @@ async function fetchRecipes() {
         const response = await fetch(RECIPES_API, { credentials: 'include' });
         if (response.ok) {
             recipes = await response.json();
-            renderRecipes(recipes);
+            filterRecipes();
             populatePlanSelect();
         } else {
             console.error("Failed to fetch recipes, status:", response.status);
@@ -468,7 +740,8 @@ function renderRecipes(list = recipes) {
                             <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
                         </button>
                         ${r.isCustom
-                            ? `<button type="button" class="btn-submit btn-danger btn-sm" aria-label="Delete Recipe ${escapeHtml(displayName)}" title="Delete Recipe" onclick="deleteRecipe(${r.id})">
+                            ? `<span class="badge-custom" title="Stored privately in your account"><span class="material-symbols-outlined" style="font-size:0.88rem;" aria-hidden="true">lock</span> My Recipe</span>
+                               <button type="button" class="btn-submit btn-danger btn-sm" aria-label="Delete Recipe ${escapeHtml(displayName)}" title="Delete Recipe" onclick="deleteRecipe(${r.id})">
                                    <span class="material-symbols-outlined" aria-hidden="true">delete</span>
                                </button>`
                             : `<span class="badge-starter" title="Built-in starter recipe (cannot be deleted)">Built-in</span>`
@@ -501,19 +774,22 @@ function navigateToRecipe(recipeId) {
     }, 100);
 }
 
-// Filter recipes by Name (English and Hindi), Cuisine, Ingredients, and Dietary Preference
+// Filter recipes by Name (English and Hindi), Cuisine, Ingredients, Dietary Preference, and Account Ownership
 function filterRecipes() {
     const searchInput = document.getElementById("searchInput");
     const dietSelect = document.getElementById("filterDiet");
+    const scopeSelect = document.getElementById("filterScope");
     const query = searchInput ? searchInput.value.trim().toLowerCase() : '';
     const diet = dietSelect ? dietSelect.value : 'All';
+    const scope = scopeSelect ? scopeSelect.value : 'all';
 
     const filtered = recipes.filter(r => {
         const matchesName = (r.name && r.name.toLowerCase().includes(query)) || (r.nameHindi && r.nameHindi.toLowerCase().includes(query));
         const matchesCuisine = r.cuisine && r.cuisine.toLowerCase().includes(query);
         const matchesIngredients = (r.ingredients && r.ingredients.toLowerCase().includes(query)) || (r.ingredientsHindi && r.ingredientsHindi.toLowerCase().includes(query));
         const matchesDiet = (diet === "All") || (r.dietPref === diet);
-        return (!query || matchesName || matchesCuisine || matchesIngredients) && matchesDiet;
+        const matchesScope = (scope === "all") || (scope === "mine" && r.isCustom) || (scope === "builtin" && !r.isCustom);
+        return (!query || matchesName || matchesCuisine || matchesIngredients) && matchesDiet && matchesScope;
     });
 
     renderRecipes(filtered);

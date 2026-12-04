@@ -7,7 +7,7 @@
     
     <!-- Google Material Symbols -->
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=20261204e">
 
     <style>
         body {
@@ -220,6 +220,28 @@
         }
 
         .hidden { display: none !important; }
+
+        .forgot-row {
+            display: flex;
+            justify-content: flex-end;
+            margin-top: -8px;
+            margin-bottom: 12px;
+        }
+
+        .forgot-pwd-link {
+            background: none;
+            border: none;
+            padding: 2px 4px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: var(--btn-primary-bg);
+            cursor: pointer;
+            font-family: var(--font-apple);
+        }
+
+        .forgot-pwd-link:hover {
+            text-decoration: underline;
+        }
     </style>
 </head>
 <body>
@@ -247,10 +269,10 @@
             <!-- LOGIN FORM -->
             <form id="loginForm" onsubmit="handleLogin(event)">
                 <div class="auth-form-group">
-                    <label for="loginUsername"><span class="material-symbols-outlined" aria-hidden="true">person</span> <span>Username</span></label>
+                    <label for="loginUsername"><span class="material-symbols-outlined" aria-hidden="true">person</span> <span>Username or Email</span></label>
                     <div class="input-wrapper input-with-icon">
                         <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">person</span>
-                        <input type="text" id="loginUsername" required placeholder="Enter username" autocomplete="username">
+                        <input type="text" id="loginUsername" required placeholder="Enter username or email" autocomplete="username">
                     </div>
                 </div>
                 <div class="auth-form-group">
@@ -263,12 +285,15 @@
                         </button>
                     </div>
                 </div>
+                <div class="forgot-row">
+                    <button type="button" class="forgot-pwd-link" onclick="switchTab('forgot')">Forgot password?</button>
+                </div>
                 <button type="submit" class="btn-submit btn-primary full-width-btn">
                     <span class="material-symbols-outlined" aria-hidden="true">login</span> <span>Sign In</span>
                 </button>
             </form>
 
-            <!-- REGISTER FORM (USERNAME + PASSWORD ONLY) -->
+            <!-- REGISTER FORM (USERNAME + RECOVERY EMAIL + PASSWORD) -->
             <form id="registerForm" class="hidden" onsubmit="handleRegister(event)">
                 <div class="auth-form-group">
                     <label for="regUsername"><span class="material-symbols-outlined" aria-hidden="true">person</span> <span>Choose Username</span></label>
@@ -276,6 +301,15 @@
                         <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">person</span>
                         <input type="text" id="regUsername" required placeholder="Choose a username" autocomplete="username">
                     </div>
+                </div>
+
+                <div class="auth-form-group">
+                    <label for="regEmail"><span class="material-symbols-outlined" aria-hidden="true">mail</span> <span>Email (Verified for Password Recovery)</span></label>
+                    <div class="input-wrapper input-with-icon">
+                        <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">alternate_email</span>
+                        <input type="email" id="regEmail" required placeholder="you@gmail.com" autocomplete="email" onblur="validateEmailInputLive('regEmail', 'regEmailStatus')">
+                    </div>
+                    <div id="regEmailStatus" style="font-size:0.78rem; font-weight:600; margin-top:5px; min-height:16px;"></div>
                 </div>
 
                 <div class="auth-form-group">
@@ -293,6 +327,66 @@
                 </button>
             </form>
 
+            <!-- FORGOT PASSWORD FORM (EMAIL + 6-DIGIT OTP) -->
+            <form id="forgotForm" class="hidden" onsubmit="handleForgotSubmit(event)">
+                <div class="auth-form-group">
+                    <label for="forgotEmail"><span class="material-symbols-outlined" aria-hidden="true">mail</span> <span>Registered Email</span></label>
+                    <div class="input-wrapper input-with-icon">
+                        <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">alternate_email</span>
+                        <input type="email" id="forgotEmail" required placeholder="Enter your account email" autocomplete="email">
+                    </div>
+                </div>
+
+                <div id="forgotResetStep" class="hidden">
+                    <div class="auth-form-group">
+                        <label for="forgotOtp"><span class="material-symbols-outlined" aria-hidden="true">pin</span> <span>6-Digit Reset OTP</span></label>
+                        <div class="input-wrapper input-with-icon">
+                            <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">pin</span>
+                            <input type="text" id="forgotOtp" inputmode="numeric" maxlength="6" placeholder="Enter 6-digit code from email">
+                        </div>
+                    </div>
+                    <div class="auth-form-group">
+                        <label for="forgotNewPwd"><span class="material-symbols-outlined" aria-hidden="true">lock_reset</span> <span>New Password</span></label>
+                        <div class="input-wrapper input-with-icon">
+                            <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">lock</span>
+                            <input type="password" id="forgotNewPwd" placeholder="New password (min 4 characters)" autocomplete="new-password" class="has-toggle">
+                            <button type="button" class="password-toggle-btn" onclick="togglePasswordVisibility('forgotNewPwd', this)" aria-label="Show password" title="Show password">
+                                <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <button type="submit" id="forgotSubmitBtn" class="btn-submit btn-primary full-width-btn">
+                    <span class="material-symbols-outlined" aria-hidden="true">send</span> <span>Send Reset OTP</span>
+                </button>
+                <div style="text-align:center; margin-top:12px;">
+                    <button type="button" class="forgot-pwd-link" onclick="switchTab('login')">Back to Sign In</button>
+                </div>
+            </form>
+
+            <!-- EMAIL VERIFICATION OTP FORM -->
+            <form id="verifyEmailForm" class="hidden" onsubmit="handleVerifyOtp(event)">
+                <div style="background:rgba(255,107,0,0.08); border:1px solid rgba(255,107,0,0.22); border-radius:12px; padding:12px 14px; margin-bottom:16px; font-size:0.84rem; color:var(--text-body);">
+                    <strong>Verify Your Email</strong><br>
+                    Enter the 6-digit code sent to <span id="verifyTargetEmail" style="font-weight:700;"></span>.
+                </div>
+                <div class="auth-form-group">
+                    <label for="verifyOtpCode"><span class="material-symbols-outlined" aria-hidden="true">pin</span> <span>6-Digit Verification OTP</span></label>
+                    <div class="input-wrapper input-with-icon">
+                        <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">pin</span>
+                        <input type="text" id="verifyOtpCode" required inputmode="numeric" maxlength="6" placeholder="Enter 6-digit OTP">
+                    </div>
+                </div>
+                <button type="submit" class="btn-submit btn-primary full-width-btn">
+                    <span class="material-symbols-outlined" aria-hidden="true">verified</span> <span>Verify &amp; Sign In</span>
+                </button>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px;">
+                    <button type="button" class="forgot-pwd-link" onclick="handleResendOtp()">Resend OTP</button>
+                    <button type="button" class="forgot-pwd-link" onclick="switchTab('login')">Back to Sign In</button>
+                </div>
+            </form>
+
             <div id="authMessage" class="auth-message"></div>
 
             <a href="index.html" class="back-home-link">
@@ -301,6 +395,6 @@
         </div>
     </div>
 
-    <script src="auth.js?v=20261202"></script>
+    <script src="auth.js?v=20261204e"></script>
 </body>
 </html>

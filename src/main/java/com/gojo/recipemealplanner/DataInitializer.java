@@ -10,7 +10,10 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
 
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Configuration
 public class DataInitializer {
@@ -19,22 +22,41 @@ public class DataInitializer {
     CommandLineRunner initDatabase(RecipeRepository recipeRepository, ObjectMapper objectMapper) {
         return args -> {
             List<Recipe> existingStarters = recipeRepository.findByUserIdIsNull();
-            if (existingStarters.size() < 200) {
-                try {
-                    ClassPathResource resource = new ClassPathResource("recipes.json");
-                    try (InputStream is = resource.getInputStream()) {
-                        List<Recipe> recipes = objectMapper.readValue(is, new TypeReference<List<Recipe>>() {});
+            try {
+                ClassPathResource resource = new ClassPathResource("recipes.json");
+                try (InputStream is = resource.getInputStream()) {
+                    List<Recipe> recipes = objectMapper.readValue(is, new TypeReference<List<Recipe>>() {});
+                    if (existingStarters.size() < 200) {
                         if (!existingStarters.isEmpty()) {
                             recipeRepository.deleteAll(existingStarters);
                         }
                         recipes.forEach(recipe -> recipe.setUser(null));
                         recipeRepository.saveAll(recipes);
                         System.out.println("Recipes updated with 200+ items in English & Hindi! Count: " + recipes.size());
+                    } else {
+                        Map<String, String> imageByName = new HashMap<>();
+                        for (Recipe r : recipes) {
+                            if (r.getName() != null && r.getImageUrl() != null) {
+                                imageByName.put(r.getName(), r.getImageUrl());
+                            }
+                        }
+                        List<Recipe> toUpdate = new ArrayList<>();
+                        for (Recipe existing : existingStarters) {
+                            String updatedUrl = imageByName.get(existing.getName());
+                            if (updatedUrl != null && !updatedUrl.equals(existing.getImageUrl())) {
+                                existing.setImageUrl(updatedUrl);
+                                toUpdate.add(existing);
+                            }
+                        }
+                        if (!toUpdate.isEmpty()) {
+                            recipeRepository.saveAll(toUpdate);
+                            System.out.println("Synced recipe image URLs for " + toUpdate.size() + " starter recipes.");
+                        }
                     }
-                } catch (Exception e) {
-                    System.err.println("Could not load recipes from recipes.json: " + e.getMessage());
-                    e.printStackTrace();
                 }
+            } catch (Exception e) {
+                System.err.println("Could not load recipes from recipes.json: " + e.getMessage());
+                e.printStackTrace();
             }
         };
     }
