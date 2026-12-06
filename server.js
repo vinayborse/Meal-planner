@@ -101,3 +101,5 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, () => {
   console.log(`Smart Recipe Planner (Vercel Node server) listening on http://localhost:${PORT}`);
 });
+
+export default server;

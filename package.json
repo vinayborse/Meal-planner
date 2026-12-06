@@ -3,13 +3,11 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
+  "main": "server.js",
   "description": "Smart Recipe & Meal Planner — Vercel Serverless Node.js + Postgres",
-  "engines": {
-    "node": "22.x"
-  },
   "scripts": {
-    "start": "node dev-server.js",
-    "dev": "node --watch dev-server.js"
+    "start": "node server.js",
+    "dev": "node --watch server.js"
   },
   "dependencies": {
     "nodemailer": "^6.9.16",
