@@ -6,6 +6,7 @@ import com.gojo.recipemealplanner.repository.PlanRepository;
 import com.gojo.recipemealplanner.repository.RecipeRepository;
 import com.gojo.recipemealplanner.repository.UserRepository;
 import com.gojo.recipemealplanner.service.CurrentUserService;
+import com.gojo.recipemealplanner.service.EmailService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,19 +16,20 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.security.SecureRandom;
+import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.regex.Pattern;
 
 @RestController
 @RequestMapping("/api/auth")
 @CrossOrigin(origins = "*")
 public class AuthController {
 
-    private static final Pattern LOCAL_10_DIGIT_PATTERN = Pattern.compile("^[1-9][0-9]{9}$");
-    private static final Pattern INDIA_E164_PATTERN = Pattern.compile("^\\+91[6-9][0-9]{9}$");
-    private static final Pattern INTL_E164_PATTERN = Pattern.compile("^\\+[1-9][0-9]{9,14}$");
+    private static final SecureRandom OTP_RANDOM = new SecureRandom();
+    private static final int OTP_EXPIRY_MINUTES = 10;
 
     @Autowired
     private UserRepository userRepository;
@@ -42,141 +44,206 @@ public class AuthController {
     private CurrentUserService currentUserService;
 
     @Autowired
+    private EmailService emailService;
+
+    @Autowired
     private BCryptPasswordEncoder passwordEncoder;
 
-    private record PhoneValidation(boolean valid, String normalized, String message) {}
-
-    private PhoneValidation validatePhone(String rawPhone) {
-        if (rawPhone == null || rawPhone.trim().isEmpty()) {
-            return new PhoneValidation(false, "", "Phone number is required.");
-        }
-        String cleaned = rawPhone.trim().replaceAll("[\\s\\-()]+", "");
-
-        if (cleaned.startsWith("0")) {
-            return new PhoneValidation(false, cleaned, "Enter a 10-digit phone number without a leading 0.");
-        }
-
-        if (cleaned.startsWith("+91")) {
-            if (!INDIA_E164_PATTERN.matcher(cleaned).matches()) {
-                return new PhoneValidation(false, cleaned, "Enter a valid 10-digit mobile number after +91 (must start with 6-9).");
-            }
-        } else if (cleaned.startsWith("+")) {
-            if (!INTL_E164_PATTERN.matcher(cleaned).matches()) {
-                return new PhoneValidation(false, cleaned, "Enter a valid international phone number (+ followed by 10 to 15 digits).");
-            }
-        } else if (cleaned.length() == 12 && cleaned.startsWith("91") && cleaned.charAt(2) >= '6') {
-            cleaned = "+" + cleaned;
-        } else if (!LOCAL_10_DIGIT_PATTERN.matcher(cleaned).matches()) {
-            return new PhoneValidation(false, cleaned, "Phone number must be exactly 10 digits (9 digits is not valid).");
-        }
-
-        String subscriberDigits = cleaned.startsWith("+91")
-                ? cleaned.substring(3)
-                : (cleaned.startsWith("+") ? cleaned.substring(1) : cleaned);
-        // Reject trivial fake patterns like 0000000000, 9999999999, 1234567890
-        if (subscriberDigits.chars().distinct().count() <= 1
-                || "1234567890".equals(subscriberDigits)
-                || "0123456789".equals(subscriberDigits)) {
-            return new PhoneValidation(false, cleaned, "Please enter a real phone number.");
-        }
-        return new PhoneValidation(true, cleaned, "Valid phone number.");
+    private String generateOtpCode() {
+        return String.format("%06d", OTP_RANDOM.nextInt(1_000_000));
     }
 
-    private Optional<User> findUserByPhoneFlexible(String normalizedPhone) {
-        Optional<User> exact = userRepository.findByPhone(normalizedPhone);
-        if (exact.isPresent()) {
-            return exact;
+    private boolean isOtpValid(User user, String submittedOtp) {
+        if (user == null || user.getOtp() == null || user.getOtpGeneratedTime() == null || submittedOtp == null) {
+            return false;
         }
-        if (normalizedPhone.startsWith("+91") && normalizedPhone.length() == 13) {
-            return userRepository.findByPhone(normalizedPhone.substring(3));
+        if (user.getOtpGeneratedTime().isBefore(LocalDateTime.now().minusMinutes(OTP_EXPIRY_MINUTES))) {
+            return false;
         }
-        if (!normalizedPhone.startsWith("+") && normalizedPhone.length() == 10) {
-            return userRepository.findByPhone("+91" + normalizedPhone);
-        }
-        return Optional.empty();
+        return user.getOtp().equals(submittedOtp.trim());
     }
 
-    // 0. CHECK PHONE: Live validation (format + availability)
-    @GetMapping("/check-phone")
-    public ResponseEntity<?> checkPhone(@RequestParam("phone") String phone, HttpServletRequest httpRequest) {
-        PhoneValidation pv = validatePhone(phone);
-        if (!pv.valid()) {
+    private void attachDevOtpIfNeeded(Map<String, Object> payload, String otp) {
+        boolean configured = emailService.isConfigured();
+        payload.put("devMode", !configured);
+        if (!configured && otp != null) {
+            payload.put("devOtp", otp);
+        }
+    }
+
+    // 0. CHECK EMAIL: Live syntax, cached MX record, and availability check
+    @GetMapping("/check-email")
+    @Transactional(readOnly = true)
+    public ResponseEntity<?> checkEmail(@RequestParam("email") String email, HttpServletRequest httpRequest) {
+        EmailService.ValidationResult ev = emailService.validateEmailAddress(email);
+        if (!ev.valid()) {
             return ResponseEntity.ok(Map.of(
                     "valid", false,
                     "available", false,
-                    "phone", pv.normalized(),
-                    "message", pv.message()));
+                    "email", ev.cleanEmail(),
+                    "message", ev.message()));
         }
 
         Optional<User> current = currentUserService.getCurrentUser(httpRequest);
-        Optional<User> existing = findUserByPhoneFlexible(pv.normalized());
-        boolean takenByOther = existing.isPresent()
+        Optional<User> existing = userRepository.findByEmailIgnoreCase(ev.cleanEmail());
+        boolean takenByVerifiedOther = existing.isPresent()
+                && existing.get().isVerified()
                 && (current.isEmpty() || !existing.get().getId().equals(current.get().getId()));
-        if (takenByOther) {
+        if (takenByVerifiedOther) {
             return ResponseEntity.ok(Map.of(
                     "valid", false,
                     "available", false,
-                    "phone", pv.normalized(),
-                    "message", "This phone number is already linked to another account."));
+                    "email", ev.cleanEmail(),
+                    "message", "This email address is already registered."));
         }
 
         return ResponseEntity.ok(Map.of(
                 "valid", true,
                 "available", true,
-                "phone", pv.normalized(),
-                "message", "Valid phone number."));
+                "email", ev.cleanEmail(),
+                "message", "Valid & available email address."));
     }
 
-    // 1. REGISTER: Create account with username, phone number, and password
+    // 1A. REGISTER: Create unverified user and email a 6-digit verification OTP
     @PostMapping("/register")
+    @Transactional
     public ResponseEntity<?> registerUser(@RequestBody Map<String, String> request) {
-        String username = request.get("username");
+        String rawUsername = request.get("username");
+        String rawEmail = request.get("email");
         String password = request.get("password");
-        String phone = request.get("phone");
 
-        if (username == null || username.trim().length() < 2) {
+        if (rawUsername == null || rawUsername.trim().length() < 2) {
             return ResponseEntity.badRequest().body(Map.of("message", "Username must be at least 2 characters long!"));
         }
         if (password == null || password.length() < 4) {
             return ResponseEntity.badRequest().body(Map.of("message", "Password must be at least 4 characters long!"));
         }
 
-        PhoneValidation pv = validatePhone(phone);
-        if (!pv.valid()) {
-            return ResponseEntity.badRequest().body(Map.of("message", pv.message()));
+        EmailService.ValidationResult ev = emailService.validateEmailAddress(rawEmail);
+        if (!ev.valid()) {
+            return ResponseEntity.badRequest().body(Map.of("message", ev.message()));
         }
-        String cleanPhone = pv.normalized();
-        username = username.trim();
+        String cleanEmail = ev.cleanEmail();
+        String username = rawUsername.trim();
 
-        Optional<User> existingByUsername = userRepository.findByUsernameIgnoreCase(username);
-        if (existingByUsername.isPresent()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Username is already taken!"));
-        }
-
-        Optional<User> existingByPhone = findUserByPhoneFlexible(cleanPhone);
-        if (existingByPhone.isPresent()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Phone number is already registered!"));
+        Optional<User> byEmail = userRepository.findByEmailIgnoreCase(cleanEmail);
+        if (byEmail.isPresent() && byEmail.get().isVerified()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "An account with this email already exists."));
         }
 
-        User userToSave = new User();
+        Optional<User> byUsername = userRepository.findByUsernameIgnoreCase(username);
+        if (byUsername.isPresent() && (byEmail.isEmpty() || !byUsername.get().getId().equals(byEmail.get().getId()))) {
+            if (byUsername.get().isVerified()) {
+                return ResponseEntity.badRequest().body(Map.of("message", "Username is already taken!"));
+            }
+            return ResponseEntity.badRequest().body(Map.of("message", "Username is pending verification on another sign-up."));
+        }
+
+        User userToSave = byEmail.orElseGet(User::new);
+        String otp = generateOtpCode();
+
         userToSave.setUsername(username);
-        userToSave.setPhone(cleanPhone);
-        userToSave.setEmail(null);
+        userToSave.setEmail(cleanEmail);
+        userToSave.setPendingEmail(null);
+        userToSave.setPhone(null);
         userToSave.setPassword(passwordEncoder.encode(password));
         userToSave.setRole("ROLE_USER");
-        userToSave.setVerified(true);
+        userToSave.setVerified(false);
         userToSave.setEnabled(true);
+        userToSave.setOtp(otp);
+        userToSave.setOtpGeneratedTime(LocalDateTime.now());
 
         userRepository.save(userToSave);
+        emailService.sendOtpEmail(cleanEmail, otp, "Sign-Up Email Verification Code");
 
-        return ResponseEntity.ok(Map.of(
-                "message", "Account created successfully!",
-                "username", username,
-                "phone", cleanPhone));
+        Map<String, Object> resp = new HashMap<>();
+        resp.put("requiresVerification", true);
+        resp.put("username", username);
+        resp.put("email", cleanEmail);
+        resp.put("message", emailService.isConfigured()
+                ? "Verification code sent to " + cleanEmail + ". Enter the 6-digit code to activate your account."
+                : "Development mode: use the 6-digit verification code below to activate your account.");
+        attachDevOtpIfNeeded(resp, otp);
+        return ResponseEntity.ok(resp);
     }
 
-    // 2. LOGIN: Verify username or phone number + password and establish session
+    // 1B. VERIFY SIGN-UP OTP: Activate account and establish session
+    @PostMapping("/verify-signup-otp")
+    @Transactional
+    public ResponseEntity<?> verifySignupOtp(@RequestBody Map<String, String> request,
+                                             HttpServletRequest httpRequest,
+                                             HttpServletResponse httpResponse) {
+        String rawEmail = request.get("email");
+        String otp = request.get("otp");
+
+        if (rawEmail == null || rawEmail.trim().isEmpty() || otp == null || otp.trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Email and 6-digit verification code are required."));
+        }
+
+        Optional<User> userOpt = userRepository.findByEmailIgnoreCase(rawEmail.trim().toLowerCase());
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Account not found for that email address."));
+        }
+
+        User user = userOpt.get();
+        if (!isOtpValid(user, otp)) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Invalid or expired verification code. Please try again or resend a code."));
+        }
+
+        user.setVerified(true);
+        user.setOtp(null);
+        user.setOtpGeneratedTime(null);
+        userRepository.save(user);
+
+        currentUserService.setCurrentUser(httpRequest, httpResponse, user);
+
+        return ResponseEntity.ok(Map.of(
+                "authenticated", true,
+                "verified", true,
+                "id", user.getId(),
+                "username", user.getUsername(),
+                "email", user.getEmail() != null ? user.getEmail() : "",
+                "message", "Email verified! Welcome to Smart Recipe Planner."));
+    }
+
+    // 1C. RESEND SIGN-UP OTP
+    @PostMapping("/resend-signup-otp")
+    @Transactional
+    public ResponseEntity<?> resendSignupOtp(@RequestBody Map<String, String> request) {
+        String rawEmail = request.get("email");
+        if (rawEmail == null || rawEmail.trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Email address is required."));
+        }
+
+        Optional<User> userOpt = userRepository.findByEmailIgnoreCase(rawEmail.trim().toLowerCase());
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "No pending account found for this email."));
+        }
+
+        User user = userOpt.get();
+        if (user.isVerified()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "This email is already verified. Please sign in."));
+        }
+
+        String otp = generateOtpCode();
+        user.setOtp(otp);
+        user.setOtpGeneratedTime(LocalDateTime.now());
+        userRepository.save(user);
+
+        emailService.sendOtpEmail(user.getEmail(), otp, "Sign-Up Email Verification Code");
+
+        Map<String, Object> resp = new HashMap<>();
+        resp.put("email", user.getEmail());
+        resp.put("message", emailService.isConfigured()
+                ? "A fresh verification code has been sent to " + user.getEmail() + "."
+                : "Fresh development verification code generated.");
+        attachDevOtpIfNeeded(resp, otp);
+        return ResponseEntity.ok(resp);
+    }
+
+    // 2. LOGIN: Verify username or email + password (enforces email verification)
     @PostMapping("/login")
+    @Transactional
     public ResponseEntity<?> loginUser(@RequestBody Map<String, String> request,
                                        HttpServletRequest httpRequest,
                                        HttpServletResponse httpResponse) {
@@ -184,7 +251,7 @@ public class AuthController {
         String password = request.get("password");
 
         if (identifier == null || password == null || identifier.trim().isEmpty() || password.isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Username/phone and password are required!"));
+            return ResponseEntity.badRequest().body(Map.of("message", "Email or username and password are required!"));
         }
 
         identifier = identifier.trim();
@@ -193,21 +260,32 @@ public class AuthController {
         if (optionalUser.isEmpty()) {
             optionalUser = userRepository.findByUsernameIgnoreCase(identifier);
         }
-        if (optionalUser.isEmpty()) {
-            PhoneValidation pv = validatePhone(identifier);
-            if (pv.valid()) {
-                optionalUser = findUserByPhoneFlexible(pv.normalized());
-            }
+        if (optionalUser.isEmpty() && identifier.contains("@")) {
+            optionalUser = userRepository.findByEmailIgnoreCase(identifier.toLowerCase());
         }
 
         if (optionalUser.isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Invalid username/phone or password!"));
+            return ResponseEntity.badRequest().body(Map.of("message", "Invalid email/username or password!"));
         }
 
         User user = optionalUser.get();
-
         if (!passwordEncoder.matches(password, user.getPassword())) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Invalid username/phone or password!"));
+            return ResponseEntity.badRequest().body(Map.of("message", "Invalid email/username or password!"));
+        }
+
+        if (!user.isVerified() && user.getEmail() != null && !user.getEmail().isBlank()) {
+            String otp = generateOtpCode();
+            user.setOtp(otp);
+            user.setOtpGeneratedTime(LocalDateTime.now());
+            userRepository.save(user);
+            emailService.sendOtpEmail(user.getEmail(), otp, "Sign-Up Email Verification Code");
+
+            Map<String, Object> unverifiedResp = new HashMap<>();
+            unverifiedResp.put("requiresVerification", true);
+            unverifiedResp.put("email", user.getEmail());
+            unverifiedResp.put("message", "Your email is not verified yet. Enter the verification code sent to " + user.getEmail() + ".");
+            attachDevOtpIfNeeded(unverifiedResp, otp);
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(unverifiedResp);
         }
 
         currentUserService.setCurrentUser(httpRequest, httpResponse, user);
@@ -216,11 +294,13 @@ public class AuthController {
                 "message", "Login successful!",
                 "id", user.getId(),
                 "username", user.getUsername(),
-                "phone", user.getPhone() != null ? user.getPhone() : ""));
+                "email", user.getEmail() != null ? user.getEmail() : "",
+                "verified", user.isVerified()));
     }
 
     // 3. CURRENT SESSION USER
     @GetMapping("/me")
+    @Transactional(readOnly = true)
     public ResponseEntity<?> getCurrentUser(HttpServletRequest httpRequest) {
         Optional<User> userOpt = currentUserService.getCurrentUser(httpRequest);
         if (userOpt.isEmpty()) {
@@ -231,7 +311,9 @@ public class AuthController {
                 "authenticated", true,
                 "id", user.getId(),
                 "username", user.getUsername(),
-                "phone", user.getPhone() != null ? user.getPhone() : ""));
+                "email", user.getEmail() != null ? user.getEmail() : "",
+                "pendingEmail", user.getPendingEmail() != null ? user.getPendingEmail() : "",
+                "verified", user.isVerified()));
     }
 
     // 4. LOGOUT: Clear server-side session
@@ -243,6 +325,7 @@ public class AuthController {
 
     // 5. CHANGE PASSWORD: Verify current password and update to a new password
     @PostMapping("/change-password")
+    @Transactional
     public ResponseEntity<?> changePassword(@RequestBody Map<String, String> request, HttpServletRequest httpRequest) {
         Optional<User> userOpt = currentUserService.getCurrentUser(httpRequest);
         if (userOpt.isEmpty()) {
@@ -274,8 +357,9 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("message", "Password changed successfully."));
     }
 
-    // 6. UPDATE USERNAME: Change display/login username for the signed-in user
+    // 6. UPDATE USERNAME
     @PostMapping("/update-username")
+    @Transactional
     public ResponseEntity<?> updateUsername(@RequestBody Map<String, String> request, HttpServletRequest httpRequest) {
         Optional<User> userOpt = currentUserService.getCurrentUser(httpRequest);
         if (userOpt.isEmpty()) {
@@ -303,76 +387,152 @@ public class AuthController {
                 "username", cleanUsername));
     }
 
-    // 7. UPDATE PHONE: Validate and save phone number for the signed-in user
-    @PostMapping("/update-phone")
-    public ResponseEntity<?> updatePhone(@RequestBody Map<String, String> request, HttpServletRequest httpRequest) {
+    // 7A. REQUEST EMAIL CHANGE: Validates new email & sends 6-digit OTP to the new address
+    @PostMapping("/request-email-change")
+    @Transactional
+    public ResponseEntity<?> requestEmailChange(@RequestBody Map<String, String> request, HttpServletRequest httpRequest) {
         Optional<User> userOpt = currentUserService.getCurrentUser(httpRequest);
         if (userOpt.isEmpty()) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("message", "Please sign in to update your phone number."));
+                    .body(Map.of("message", "Please sign in to update your email address."));
         }
 
-        PhoneValidation pv = validatePhone(request.get("phone"));
-        if (!pv.valid()) {
-            return ResponseEntity.badRequest().body(Map.of("message", pv.message()));
+        EmailService.ValidationResult ev = emailService.validateEmailAddress(request.get("email"));
+        if (!ev.valid()) {
+            return ResponseEntity.badRequest().body(Map.of("message", ev.message()));
         }
-        String cleanPhone = pv.normalized();
+        String newEmail = ev.cleanEmail();
+        User user = userOpt.get();
+
+        if (user.getEmail() != null && user.getEmail().equalsIgnoreCase(newEmail) && user.isVerified()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "That email is already your verified account email."));
+        }
+
+        Optional<User> existing = userRepository.findByEmailIgnoreCase(newEmail);
+        if (existing.isPresent() && !existing.get().getId().equals(user.getId()) && existing.get().isVerified()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "This email address is already linked to another account."));
+        }
+
+        String otp = generateOtpCode();
+        user.setPendingEmail(newEmail);
+        user.setOtp(otp);
+        user.setOtpGeneratedTime(LocalDateTime.now());
+        userRepository.save(user);
+
+        emailService.sendOtpEmail(newEmail, otp, "Confirm New Email Address");
+
+        Map<String, Object> resp = new HashMap<>();
+        resp.put("pendingEmail", newEmail);
+        resp.put("message", emailService.isConfigured()
+                ? "Verification code sent to " + newEmail + ". Enter the 6-digit code to finish updating your email."
+                : "Verification code generated for " + newEmail + ". Enter the code below to confirm the change.");
+        attachDevOtpIfNeeded(resp, otp);
+        return ResponseEntity.ok(resp);
+    }
+
+    // 7B. VERIFY EMAIL CHANGE: Confirms 6-digit OTP and commits the new email onto the account
+    @PostMapping("/verify-email-change")
+    @Transactional
+    public ResponseEntity<?> verifyEmailChange(@RequestBody Map<String, String> request, HttpServletRequest httpRequest) {
+        Optional<User> userOpt = currentUserService.getCurrentUser(httpRequest);
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "Please sign in to verify your new email."));
+        }
 
         User user = userOpt.get();
-        Optional<User> existing = findUserByPhoneFlexible(cleanPhone);
-        if (existing.isPresent() && !existing.get().getId().equals(user.getId())) {
-            return ResponseEntity.badRequest().body(Map.of("message", "That phone number is already linked to another account."));
+        String pendingEmail = user.getPendingEmail();
+        if (pendingEmail == null || pendingEmail.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "No pending email change found. Request a new code first."));
         }
 
-        user.setPhone(cleanPhone);
+        String otp = request.get("otp");
+        if (!isOtpValid(user, otp)) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Invalid or expired verification code."));
+        }
+
+        Optional<User> takenByOther = userRepository.findByEmailIgnoreCase(pendingEmail);
+        if (takenByOther.isPresent() && !takenByOther.get().getId().equals(user.getId()) && takenByOther.get().isVerified()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "This email was claimed by another account."));
+        }
+
+        user.setEmail(pendingEmail);
+        user.setPendingEmail(null);
+        user.setVerified(true);
+        user.setOtp(null);
+        user.setOtpGeneratedTime(null);
         userRepository.save(user);
 
         return ResponseEntity.ok(Map.of(
-                "message", "Phone number updated successfully!",
-                "phone", cleanPhone));
+                "email", pendingEmail,
+                "verified", true,
+                "message", "Email address verified and updated successfully!"));
     }
 
-    // 8. FORGOT PASSWORD: Verify username + registered phone number to reset password
+    // 8A. FORGOT PASSWORD STEP 1: Send 6-digit OTP to the account's registered email
     @PostMapping("/forgot-password")
     @Transactional
     public ResponseEntity<?> forgotPassword(@RequestBody Map<String, String> request) {
-        String rawUsername = request.get("username");
-        String rawPhone = request.get("phone");
+        String identifier = request.get("identifier");
+        if (identifier == null || identifier.trim().isEmpty()) {
+            identifier = request.get("email");
+        }
+        if (identifier == null || identifier.trim().isEmpty()) {
+            identifier = request.get("username");
+        }
+        if (identifier == null || identifier.trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Enter your registered email or username."));
+        }
+
+        String cleanId = identifier.trim();
+        Optional<User> userOpt = cleanId.contains("@")
+                ? userRepository.findByEmailIgnoreCase(cleanId.toLowerCase())
+                : userRepository.findByUsernameIgnoreCase(cleanId);
+
+        if (userOpt.isEmpty() || userOpt.get().getEmail() == null || userOpt.get().getEmail().isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "No verified email account found for that identifier."));
+        }
+
+        User user = userOpt.get();
+        String otp = generateOtpCode();
+        user.setOtp(otp);
+        user.setOtpGeneratedTime(LocalDateTime.now());
+        userRepository.save(user);
+
+        emailService.sendPasswordResetOtpEmail(user.getEmail(), user.getUsername(), otp);
+
+        Map<String, Object> resp = new HashMap<>();
+        resp.put("email", user.getEmail());
+        resp.put("message", emailService.isConfigured()
+                ? "Password reset code sent to " + user.getEmail() + "."
+                : "Password reset code generated for " + user.getEmail() + ".");
+        attachDevOtpIfNeeded(resp, otp);
+        return ResponseEntity.ok(resp);
+    }
+
+    // 8B. RESET PASSWORD STEP 2: Verify email OTP and save new password
+    @PostMapping("/reset-password")
+    @Transactional
+    public ResponseEntity<?> resetPassword(@RequestBody Map<String, String> request) {
+        String rawEmail = request.get("email");
+        String otp = request.get("otp");
         String newPassword = request.get("newPassword");
 
-        if (rawUsername == null || rawUsername.trim().isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Username is required."));
-        }
-        PhoneValidation pv = validatePhone(rawPhone);
-        if (!pv.valid()) {
-            return ResponseEntity.badRequest().body(Map.of("message", pv.message()));
+        if (rawEmail == null || rawEmail.trim().isEmpty() || otp == null || otp.trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Email and 6-digit verification code are required."));
         }
         if (newPassword == null || newPassword.length() < 4) {
             return ResponseEntity.badRequest().body(Map.of("message", "New password must be at least 4 characters long."));
         }
 
-        String cleanUsername = rawUsername.trim();
-        Optional<User> userOpt = userRepository.findByUsername(cleanUsername);
-        if (userOpt.isEmpty()) {
-            userOpt = userRepository.findByUsernameIgnoreCase(cleanUsername);
-        }
-        if (userOpt.isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Username and phone number do not match any account."));
+        Optional<User> userOpt = userRepository.findByEmailIgnoreCase(rawEmail.trim().toLowerCase());
+        if (userOpt.isEmpty() || !isOtpValid(userOpt.get(), otp)) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Invalid or expired reset code."));
         }
 
         User user = userOpt.get();
-        String savedPhone = user.getPhone();
-        if (savedPhone == null || savedPhone.isBlank()) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "No phone number is saved on this account yet. Sign in and add your phone number in Account Settings."));
-        }
-
-        Optional<User> byPhone = findUserByPhoneFlexible(pv.normalized());
-        if (byPhone.isEmpty() || !byPhone.get().getId().equals(user.getId())) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Username and phone number do not match."));
-        }
-
         user.setPassword(passwordEncoder.encode(newPassword));
+        user.setVerified(true);
         user.setOtp(null);
         user.setOtpGeneratedTime(null);
         userRepository.save(user);
@@ -381,7 +541,7 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("message", "Password reset successful! You can now sign in."));
     }
 
-    // 9. DELETE ACCOUNT: Permanently remove user, their custom recipes, and their weekly plans
+    // 9. DELETE ACCOUNT: Permanently remove user, custom recipes, and weekly plans
     @DeleteMapping("/account")
     @Transactional
     public ResponseEntity<?> deleteAccount(@RequestBody(required = false) Map<String, String> request,

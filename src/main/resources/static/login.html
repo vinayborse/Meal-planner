@@ -3,109 +3,133 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Smart Recipe Planner - Authentication</title>
-    
-    <!-- Google Material Symbols -->
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
-    <link rel="stylesheet" href="style.css?v=20261204f">
+    <title>Smart Recipe Planner - Sign In &amp; Email Verification</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+    <link rel="stylesheet" href="style.css?v=20261206d">
 
     <style>
         body {
-            background-color: #CFE9F0;
-            background-image: radial-gradient(circle at 65.34% 44.62%, rgba(238, 246, 227, 1) 0%, rgba(238, 246, 227, 0) 34.1%), radial-gradient(circle at 28.07% 74.48%, rgba(183, 217, 142, 1) 0%, rgba(183, 217, 142, 0) 45.65%), radial-gradient(circle at 52.42% 19.94%, rgba(127, 191, 154, 1) 0%, rgba(127, 191, 154, 0) 57.55%), radial-gradient(circle at 80.31% 84.47%, rgba(207, 233, 240, 1) 0%, rgba(207, 233, 240, 0) 69.1%);
-            background-attachment: fixed;
-            background-size: cover;
-            background-repeat: no-repeat;
+            background-color: #FAF8F5;
             display: flex;
             align-items: center;
             justify-content: center;
             min-height: 100vh;
-            padding: 24px;
+            padding: 24px 16px;
             margin: 0;
-            font-family: var(--font-apple);
         }
 
-        .auth-container {
+        .auth-shell {
             width: 100%;
-            max-width: 440px;
-            animation: fadeInScale 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            max-width: 920px;
+            display: grid;
+            grid-template-columns: 1fr 1.05fr;
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-radius: 24px;
+            overflow: hidden;
+            box-shadow: 0 24px 60px -20px rgba(15, 23, 42, 0.16);
         }
 
-        @keyframes fadeInScale {
-            from { opacity: 0; transform: scale(0.97) translateY(10px); }
-            to { opacity: 1; transform: scale(1) translateY(0); }
+        .auth-aside {
+            background: linear-gradient(155deg, #1C1917 0%, #292524 65%, #3F3733 100%);
+            color: #FFFFFF;
+            padding: 40px 36px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 28px;
+        }
+
+        .auth-aside-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            color: #FFFFFF;
+            text-decoration: none;
+            font-weight: 800;
+            font-size: 1.15rem;
+            letter-spacing: -0.02em;
+        }
+
+        .auth-aside h1 {
+            font-family: 'Fraunces', Georgia, serif;
+            font-size: 2rem;
+            line-height: 1.18;
+            font-weight: 700;
+            margin: 0 0 12px;
+            color: #FFFFFF;
+        }
+
+        .auth-aside p {
+            font-size: 0.92rem;
+            line-height: 1.6;
+            color: rgba(255, 255, 255, 0.78);
+            margin: 0 0 22px;
+        }
+
+        .auth-feature-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            display: grid;
+            gap: 12px;
+        }
+
+        .auth-feature-list li {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.86rem;
+            font-weight: 600;
+            color: rgba(255, 255, 255, 0.9);
+        }
+
+        .auth-feature-list .material-symbols-outlined {
+            color: #FB923C;
+            font-size: 1.15rem;
         }
 
         .auth-card {
-            background: rgba(255, 255, 255, 0.92);
-            backdrop-filter: blur(24px) saturate(180%);
-            -webkit-backdrop-filter: blur(24px) saturate(180%);
-            padding: 40px 34px;
-            border-radius: var(--radius-xl);
-            box-shadow: 0 16px 48px rgba(0, 0, 0, 0.08), 0 2px 8px rgba(0, 0, 0, 0.04);
-            border: 1px solid rgba(255, 255, 255, 0.85);
-            position: relative;
-        }
-
-        .brand-header {
+            padding: 36px 34px;
+            background: #FFFFFF;
             display: flex;
-            align-items: center;
+            flex-direction: column;
             justify-content: center;
-            gap: 10px;
-            font-size: 1.45rem;
-            font-weight: 800;
-            color: var(--text-primary);
-            margin-bottom: 26px;
-            letter-spacing: -0.03em;
-            text-decoration: none;
-        }
-
-        .brand-header .material-symbols-outlined,
-        .brand-header i {
-            color: var(--btn-primary-bg);
-            font-size: 1.55rem;
-            line-height: 1;
         }
 
         .auth-tabs-wrapper {
             position: relative;
-            background: #EBEBED;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            background: #F1F5F9;
             padding: 4px;
-            border-radius: var(--radius-pill);
-            border: 1px solid rgba(0, 0, 0, 0.04);
-            margin-bottom: 26px;
-            display: flex;
+            border-radius: 12px;
+            margin-bottom: 24px;
+            border: 1px solid #E2E8F0;
         }
 
         .auth-tab-btn {
-            flex: 1;
             position: relative;
             z-index: 2;
-            background: transparent;
             border: none;
-            color: var(--text-secondary);
-            padding: 9px 0;
-            border-radius: var(--radius-pill);
-            cursor: pointer;
+            background: transparent;
+            padding: 10px 12px;
+            font-size: 0.88rem;
             font-weight: 700;
-            font-size: 0.9rem;
-            transition: color 0.2s ease;
-            font-family: var(--font-apple);
-            letter-spacing: -0.01em;
+            color: #475569;
+            cursor: pointer;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 7px;
+            gap: 6px;
+            border-radius: 9px;
+            transition: color 0.18s ease;
         }
 
-        .auth-tab-btn .material-symbols-outlined,
-        .auth-tab-btn i {
-            font-size: 1.1rem;
-            line-height: 1;
-        }
-
-        .auth-tab-btn.active { 
-            color: var(--text-primary); 
+        .auth-tab-btn.active {
+            color: #0F172A;
         }
 
         .tab-indicator {
@@ -115,71 +139,114 @@
             width: calc(50% - 4px);
             height: calc(100% - 8px);
             background: #FFFFFF;
-            border-radius: var(--radius-pill);
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-            transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+            border-radius: 9px;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+            transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
             z-index: 1;
         }
 
-        .tab-indicator.signup-active { 
-            transform: translateX(100%); 
+        .tab-indicator.signup-active {
+            transform: translateX(100%);
         }
 
         .auth-form-group {
-            margin-bottom: 18px;
+            margin-bottom: 16px;
             text-align: left;
         }
 
         .auth-form-group label {
             display: flex;
             align-items: center;
-            gap: 8px;
-            margin-bottom: 8px;
-            font-size: 0.86rem;
+            gap: 6px;
+            margin-bottom: 6px;
+            font-size: 0.84rem;
             font-weight: 700;
-            color: var(--text-primary);
+            color: #1E293B;
         }
 
-        .auth-form-group label .material-symbols-outlined,
-        .auth-form-group label i { 
-            color: var(--btn-primary-bg); 
-            font-size: 1.1rem; 
-            line-height: 1;
+        .auth-form-group label .material-symbols-outlined {
+            color: var(--btn-primary-bg);
+            font-size: 1.05rem;
         }
 
         .input-wrapper input {
             width: 100%;
-            padding: 12px 16px;
-            border: 1px solid var(--border-subtle);
-            border-radius: var(--radius-md);
+            padding: 11px 14px;
+            border: 1px solid #CBD5E1;
+            border-radius: 10px;
             outline: none;
             background: #FFFFFF;
-            color: var(--text-primary);
-            font-size: 0.95rem;
-            font-family: var(--font-apple);
-            box-sizing: border-box;
-            transition: all 0.2s ease;
+            color: #0F172A;
+            font-size: 0.94rem;
+            transition: border-color 0.16s ease, box-shadow 0.16s ease;
         }
 
         .input-wrapper.input-with-icon input {
-            padding-left: 42px !important;
+            padding-left: 40px !important;
         }
 
         .input-wrapper input:focus {
             border-color: var(--btn-primary-bg);
-            box-shadow: 0 0 0 3px rgba(255, 107, 0, 0.18);
+            box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.14);
+        }
+
+        .live-status-line {
+            font-size: 0.78rem;
+            font-weight: 600;
+            margin-top: 5px;
+            min-height: 16px;
         }
 
         .full-width-btn {
             width: 100%;
-            margin-top: 14px;
-            padding: 13px;
-            font-size: 0.96rem;
+            margin-top: 8px;
+            padding: 12px 16px;
+            font-size: 0.94rem;
+        }
+
+        .otp-card-box {
+            background: #F8FAFC;
+            border: 1px solid #E2E8F0;
+            border-radius: 14px;
+            padding: 18px;
+        }
+
+        .otp-card-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 1rem;
+            font-weight: 800;
+            color: #0F172A;
+            margin: 0 0 6px;
+        }
+
+        .otp-card-desc {
+            font-size: 0.84rem;
+            color: #475569;
+            margin: 0 0 14px;
+            line-height: 1.45;
+        }
+
+        .otp-input-big {
+            letter-spacing: 0.35em;
+            font-weight: 800;
+            font-size: 1.1rem !important;
+            text-align: center;
+        }
+
+        .otp-secondary-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 12px;
+            gap: 10px;
+            flex-wrap: wrap;
         }
 
         .auth-message {
-            margin-top: 18px;
-            font-size: 0.88rem;
+            margin-top: 14px;
+            font-size: 0.85rem;
             font-weight: 600;
             min-height: 22px;
             text-align: center;
@@ -190,33 +257,21 @@
             gap: 6px;
         }
 
-        .auth-message .material-symbols-outlined {
-            font-size: 1.15rem;
-            line-height: 1;
-        }
-
         .back-home-link {
             display: inline-flex;
             align-items: center;
-            gap: 8px;
+            gap: 6px;
             justify-content: center;
             width: 100%;
-            text-align: center;
-            margin-top: 22px;
-            font-size: 0.88rem;
+            margin-top: 18px;
+            font-size: 0.85rem;
             font-weight: 700;
-            color: var(--text-secondary);
+            color: #475569;
             text-decoration: none;
-            transition: color 0.2s ease;
-        }
-
-        .back-home-link .material-symbols-outlined {
-            font-size: 1.1rem;
-            line-height: 1;
         }
 
         .back-home-link:hover {
-            color: var(--text-primary);
+            color: #0F172A;
         }
 
         .hidden { display: none !important; }
@@ -224,7 +279,7 @@
         .forgot-row {
             display: flex;
             justify-content: flex-end;
-            margin-top: -8px;
+            margin-top: -6px;
             margin-bottom: 12px;
         }
 
@@ -236,43 +291,76 @@
             font-weight: 700;
             color: var(--btn-primary-bg);
             cursor: pointer;
-            font-family: var(--font-apple);
         }
 
         .forgot-pwd-link:hover {
             text-decoration: underline;
         }
+
+        @media (max-width: 820px) {
+            .auth-shell {
+                grid-template-columns: 1fr;
+                max-width: 460px;
+            }
+            .auth-aside {
+                padding: 24px 24px 20px;
+            }
+            .auth-aside h1 {
+                font-size: 1.5rem;
+            }
+            .auth-feature-list {
+                display: none;
+            }
+            .auth-card {
+                padding: 26px 22px;
+            }
+        }
     </style>
 </head>
 <body>
 
-    <div class="auth-container">
-        <div class="auth-card">
-            
-            <a href="index.html" class="brand-header">
-                <span class="brand-symbol-badge" style="width:34px; height:34px;">
-                    <span class="material-symbols-outlined" aria-hidden="true" style="font-size:22px;">restaurant_menu</span>
-                </span>
-                <span>Smart Recipe Planner</span>
-            </a>
+    <div class="auth-shell">
+        <aside class="auth-aside">
+            <div>
+                <a href="index.html" class="auth-aside-brand">
+                    <span class="brand-symbol-badge" style="width:34px; height:34px;">
+                        <span class="material-symbols-outlined" aria-hidden="true" style="font-size:20px;">restaurant_menu</span>
+                    </span>
+                    <span>Smart Recipe Planner</span>
+                </a>
+                <div style="margin-top: 28px;">
+                    <h1>Your personal kitchen companion.</h1>
+                    <p>Verify your email once to unlock private recipe storage, servings scaling, and synced weekly meal plans.</p>
+                </div>
+                <ul class="auth-feature-list">
+                    <li><span class="material-symbols-outlined" aria-hidden="true">verified_user</span> <span>OTP-verified sign up &amp; email updates</span></li>
+                    <li><span class="material-symbols-outlined" aria-hidden="true">menu_book</span> <span>220+ curated recipes in English &amp; Hindi</span></li>
+                    <li><span class="material-symbols-outlined" aria-hidden="true">shopping_cart</span> <span>Instant WhatsApp &amp; TXT grocery lists</span></li>
+                </ul>
+            </div>
+            <div style="font-size:0.78rem; color:rgba(255,255,255,0.6);">
+                Fast session auth &bull; Encrypted passwords
+            </div>
+        </aside>
 
+        <div class="auth-card">
             <div class="auth-tabs-wrapper">
                 <div id="tabIndicator" class="tab-indicator"></div>
                 <button type="button" class="auth-tab-btn active" onclick="switchTab('login')">
                     <span class="material-symbols-outlined" aria-hidden="true">login</span> <span>Sign In</span>
                 </button>
                 <button type="button" class="auth-tab-btn" onclick="switchTab('register')">
-                    <span class="material-symbols-outlined" aria-hidden="true">person_add</span> <span>Sign Up</span>
+                    <span class="material-symbols-outlined" aria-hidden="true">person_add</span> <span>Create Account</span>
                 </button>
             </div>
 
             <!-- LOGIN FORM -->
             <form id="loginForm" onsubmit="handleLogin(event)">
                 <div class="auth-form-group">
-                    <label for="loginUsername"><span class="material-symbols-outlined" aria-hidden="true">person</span> <span>Username or Phone Number</span></label>
+                    <label for="loginUsername"><span class="material-symbols-outlined" aria-hidden="true">mail</span> <span>Email or Username</span></label>
                     <div class="input-wrapper input-with-icon">
                         <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">person</span>
-                        <input type="text" id="loginUsername" required placeholder="Enter username or phone number" autocomplete="username">
+                        <input type="text" id="loginUsername" required placeholder="you@gmail.com or username" autocomplete="username">
                     </div>
                 </div>
                 <div class="auth-form-group">
@@ -280,7 +368,7 @@
                     <div class="input-wrapper input-with-icon">
                         <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">lock</span>
                         <input type="password" id="loginPassword" required placeholder="••••••••" autocomplete="current-password" class="has-toggle">
-                        <button type="button" class="password-toggle-btn" onclick="togglePasswordVisibility('loginPassword', this)" aria-label="Show password" title="Show password">
+                        <button type="button" class="password-toggle-btn" onclick="togglePasswordVisibility('loginPassword', this)" aria-label="Show password">
                             <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
                         </button>
                     </div>
@@ -288,76 +376,104 @@
                 <div class="forgot-row">
                     <button type="button" class="forgot-pwd-link" onclick="switchTab('forgot')">Forgot password?</button>
                 </div>
-                <button type="submit" class="btn-submit btn-primary full-width-btn">
+                <button type="submit" id="loginSubmitBtn" class="btn-submit btn-primary full-width-btn">
                     <span class="material-symbols-outlined" aria-hidden="true">login</span> <span>Sign In</span>
                 </button>
             </form>
 
-            <!-- REGISTER FORM (USERNAME + PHONE NUMBER + PASSWORD) -->
+            <!-- REGISTER FORM (STEP 1: CREDENTIALS) -->
             <form id="registerForm" class="hidden" onsubmit="handleRegister(event)">
                 <div class="auth-form-group">
-                    <label for="regUsername"><span class="material-symbols-outlined" aria-hidden="true">person</span> <span>Choose Username</span></label>
+                    <label for="regUsername"><span class="material-symbols-outlined" aria-hidden="true">badge</span> <span>Username</span></label>
                     <div class="input-wrapper input-with-icon">
                         <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">person</span>
-                        <input type="text" id="regUsername" required placeholder="Choose a username" autocomplete="username">
+                        <input type="text" id="regUsername" required minlength="2" placeholder="Choose a username" autocomplete="username">
                     </div>
                 </div>
 
                 <div class="auth-form-group">
-                    <label for="regPhone"><span class="material-symbols-outlined" aria-hidden="true">call</span> <span>Phone Number (For Recovery &amp; Sign In)</span></label>
+                    <label for="regEmail"><span class="material-symbols-outlined" aria-hidden="true">mail</span> <span>Email Address (Verification Required)</span></label>
                     <div class="input-wrapper input-with-icon">
-                        <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">call</span>
-                        <input type="tel" id="regPhone" required minlength="10" maxlength="16" placeholder="e.g. 9876543210 or +919876543210" autocomplete="tel" oninput="validatePhoneInputLive('regPhone', 'regPhoneStatus')" onblur="validatePhoneInputLive('regPhone', 'regPhoneStatus')">
+                        <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">mail</span>
+                        <input type="email" id="regEmail" required placeholder="you@gmail.com" autocomplete="email" oninput="debouncedValidateEmailLive('regEmail', 'regEmailStatus')" onblur="validateEmailInputLive('regEmail', 'regEmailStatus')">
                     </div>
-                    <div id="regPhoneStatus" style="font-size:0.78rem; font-weight:600; margin-top:5px; min-height:16px;"></div>
+                    <div id="regEmailStatus" class="live-status-line"></div>
                 </div>
 
                 <div class="auth-form-group">
                     <label for="regPassword"><span class="material-symbols-outlined" aria-hidden="true">lock</span> <span>Password</span></label>
                     <div class="input-wrapper input-with-icon">
                         <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">lock</span>
-                        <input type="password" id="regPassword" required placeholder="Create password (min 4 characters)" autocomplete="new-password" class="has-toggle">
-                        <button type="button" class="password-toggle-btn" onclick="togglePasswordVisibility('regPassword', this)" aria-label="Show password" title="Show password">
+                        <input type="password" id="regPassword" required minlength="4" placeholder="Create password (min 4 chars)" autocomplete="new-password" class="has-toggle">
+                        <button type="button" class="password-toggle-btn" onclick="togglePasswordVisibility('regPassword', this)" aria-label="Show password">
                             <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
                         </button>
                     </div>
                 </div>
-                <button type="submit" class="btn-submit btn-primary full-width-btn">
-                    <span class="material-symbols-outlined" aria-hidden="true">person_add</span> <span>Create Account</span>
+                <button type="submit" id="regSubmitBtn" class="btn-submit btn-primary full-width-btn">
+                    <span class="material-symbols-outlined" aria-hidden="true">mark_email_read</span> <span>Create Account &amp; Send Code</span>
                 </button>
             </form>
 
-            <!-- FORGOT PASSWORD FORM (USERNAME + PHONE NUMBER) -->
-            <form id="forgotForm" class="hidden" onsubmit="handleForgotSubmit(event)">
+            <!-- REGISTER STEP 2: EMAIL OTP VERIFICATION -->
+            <form id="signupOtpForm" class="hidden" onsubmit="handleVerifySignupOtp(event)">
+                <div class="otp-card-box">
+                    <h2 class="otp-card-title">
+                        <span class="material-symbols-outlined" style="color:var(--btn-primary-bg);" aria-hidden="true">mark_email_unread</span>
+                        <span>Verify Your Email</span>
+                    </h2>
+                    <p class="otp-card-desc">
+                        Enter the 6-digit verification code sent to <strong id="verifyTargetEmail">your email</strong>.
+                    </p>
+                    <div id="signupDevOtpBanner" class="dev-otp-banner hidden"></div>
+                    <div class="auth-form-group" style="margin-bottom:12px;">
+                        <label for="signupOtpInput"><span class="material-symbols-outlined" aria-hidden="true">pin</span> <span>6-Digit Code</span></label>
+                        <div class="input-wrapper">
+                            <input type="text" id="signupOtpInput" class="otp-input-big" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required placeholder="••••••" autocomplete="one-time-code">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn-submit btn-success full-width-btn" style="margin-top:4px;">
+                        <span class="material-symbols-outlined" aria-hidden="true">verified</span> <span>Verify &amp; Sign In</span>
+                    </button>
+                    <div class="otp-secondary-row">
+                        <button type="button" id="resendSignupOtpBtn" class="forgot-pwd-link" onclick="handleResendSignupOtp()">Resend Code</button>
+                        <button type="button" class="forgot-pwd-link" style="color:#475569;" onclick="switchTab('register')">Use Different Email</button>
+                    </div>
+                </div>
+            </form>
+
+            <!-- FORGOT PASSWORD FORM (EMAIL OTP) -->
+            <form id="forgotForm" class="hidden" onsubmit="handleForgotPasswordStep(event)">
                 <div class="auth-form-group">
-                    <label for="forgotUsername"><span class="material-symbols-outlined" aria-hidden="true">person</span> <span>Username</span></label>
+                    <label for="forgotIdentifier"><span class="material-symbols-outlined" aria-hidden="true">mail</span> <span>Registered Email or Username</span></label>
                     <div class="input-wrapper input-with-icon">
-                        <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">person</span>
-                        <input type="text" id="forgotUsername" required placeholder="Enter your username" autocomplete="username">
+                        <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">mail</span>
+                        <input type="text" id="forgotIdentifier" required placeholder="Enter registered email or username" autocomplete="email">
                     </div>
                 </div>
 
-                <div class="auth-form-group">
-                    <label for="forgotPhone"><span class="material-symbols-outlined" aria-hidden="true">call</span> <span>Registered Phone Number</span></label>
-                    <div class="input-wrapper input-with-icon">
-                        <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">call</span>
-                        <input type="tel" id="forgotPhone" required placeholder="Enter your registered phone number" autocomplete="tel">
+                <div id="forgotStep2Fields" class="hidden">
+                    <div id="forgotDevOtpBanner" class="dev-otp-banner hidden"></div>
+                    <div class="auth-form-group">
+                        <label for="forgotOtpInput"><span class="material-symbols-outlined" aria-hidden="true">pin</span> <span>6-Digit Reset Code</span></label>
+                        <div class="input-wrapper">
+                            <input type="text" id="forgotOtpInput" class="otp-input-big" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="••••••">
+                        </div>
+                    </div>
+                    <div class="auth-form-group">
+                        <label for="forgotNewPwd"><span class="material-symbols-outlined" aria-hidden="true">lock_reset</span> <span>New Password</span></label>
+                        <div class="input-wrapper input-with-icon">
+                            <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">lock</span>
+                            <input type="password" id="forgotNewPwd" placeholder="New password (min 4 chars)" autocomplete="new-password" class="has-toggle">
+                            <button type="button" class="password-toggle-btn" onclick="togglePasswordVisibility('forgotNewPwd', this)" aria-label="Show password">
+                                <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
 
-                <div class="auth-form-group">
-                    <label for="forgotNewPwd"><span class="material-symbols-outlined" aria-hidden="true">lock_reset</span> <span>New Password</span></label>
-                    <div class="input-wrapper input-with-icon">
-                        <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">lock</span>
-                        <input type="password" id="forgotNewPwd" required placeholder="New password (min 4 characters)" autocomplete="new-password" class="has-toggle">
-                        <button type="button" class="password-toggle-btn" onclick="togglePasswordVisibility('forgotNewPwd', this)" aria-label="Show password" title="Show password">
-                            <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
-                        </button>
-                    </div>
-                </div>
-
-                <button type="submit" class="btn-submit btn-primary full-width-btn">
-                    <span class="material-symbols-outlined" aria-hidden="true">lock_reset</span> <span>Reset Password</span>
+                <button type="submit" id="forgotSubmitBtn" class="btn-submit btn-primary full-width-btn">
+                    <span class="material-symbols-outlined" aria-hidden="true">send</span> <span>Send Reset Code</span>
                 </button>
                 <div style="text-align:center; margin-top:12px;">
                     <button type="button" class="forgot-pwd-link" onclick="switchTab('login')">Back to Sign In</button>
@@ -372,6 +488,6 @@
         </div>
     </div>
 
-    <script src="auth.js?v=20261204g"></script>
+    <script src="auth.js?v=20261206d"></script>
 </body>
 </html>

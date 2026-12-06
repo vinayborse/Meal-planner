@@ -17,6 +17,8 @@ public class User {
     @Column(unique = true, nullable = true)
     private String email;
 
+    private String pendingEmail;
+
     @Column(unique = true, nullable = true)
     private String phone;
 
@@ -58,6 +60,14 @@ public class User {
 
     public void setEmail(String email) {
         this.email = email;
+    }
+
+    public String getPendingEmail() {
+        return pendingEmail;
+    }
+
+    public void setPendingEmail(String pendingEmail) {
+        this.pendingEmail = pendingEmail;
     }
 
     public String getPhone() {

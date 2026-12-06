@@ -1,9 +1,15 @@
 /**
  * SMART RECIPE PLANNER & MEAL ORGANIZER
- * Authentication & Account Controller (Session-Based + Phone Number)
+ * Authentication & Email OTP Verification Controller
  */
 
 const API_BASE = "/api/auth";
+
+let pendingSignupEmail = "";
+let forgotStep = 1;
+let forgotTargetEmail = "";
+let emailCheckDebounce = null;
+let resendCooldownTimer = null;
 
 function setAuthMessage(text, type = 'info') {
     const msg = document.getElementById('authMessage');
@@ -16,14 +22,13 @@ function setAuthMessage(text, type = 'info') {
 
     let icon = '<span class="material-symbols-outlined" aria-hidden="true">info</span>';
     if (type === 'success') {
-        msg.style.color = '#0E8345';
+        msg.style.color = '#059669';
         icon = '<span class="material-symbols-outlined" aria-hidden="true">check_circle</span>';
     } else if (type === 'error') {
-        msg.style.color = '#D32F2F';
+        msg.style.color = '#DC2626';
         icon = '<span class="material-symbols-outlined" aria-hidden="true">error</span>';
     } else {
         msg.style.color = 'var(--btn-primary-bg)';
-        icon = '<span class="material-symbols-outlined" aria-hidden="true">info</span>';
     }
 
     msg.innerHTML = `${icon} <span>${escapeHtml(text)}</span>`;
@@ -39,50 +44,76 @@ function escapeHtml(text) {
         .replace(/'/g, "&#039;");
 }
 
-function isValidPhoneClient(raw) {
-    const cleaned = raw.trim().replace(/[\s\-()]+/g, '');
-    if (cleaned.startsWith('0')) return false;
-    if (cleaned.startsWith('+91')) return /^\+91[6-9][0-9]{9}$/.test(cleaned);
-    if (cleaned.startsWith('+')) return /^\+[1-9][0-9]{9,14}$/.test(cleaned);
-    if (cleaned.length === 12 && cleaned.startsWith('91')) return /^91[6-9][0-9]{9}$/.test(cleaned);
-    return /^[1-9][0-9]{9}$/.test(cleaned);
+function isValidEmailClient(raw) {
+    const email = raw.trim().toLowerCase();
+    return /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$/.test(email);
 }
 
-async function validatePhoneInputLive(inputId, statusId) {
+function debouncedValidateEmailLive(inputId, statusId) {
+    clearTimeout(emailCheckDebounce);
+    emailCheckDebounce = setTimeout(() => validateEmailInputLive(inputId, statusId), 260);
+}
+
+async function validateEmailInputLive(inputId, statusId) {
     const input = document.getElementById(inputId);
     const status = document.getElementById(statusId);
     if (!input || !status) return false;
-    const phone = input.value.trim();
-    if (!phone) {
+
+    const email = input.value.trim().toLowerCase();
+    if (!email) {
         status.textContent = '';
         return false;
     }
-    if (!isValidPhoneClient(phone)) {
-        status.style.color = '#D32F2F';
-        status.textContent = '✕ Enter a valid 10-digit phone number (9 digits is not accepted).';
+    if (!isValidEmailClient(email)) {
+        status.style.color = '#DC2626';
+        status.textContent = '✕ Enter a valid email address (example: name@gmail.com).';
         return false;
     }
+
     try {
-        const res = await fetch(`${API_BASE}/check-phone?phone=${encodeURIComponent(phone)}`, { credentials: 'include' });
+        const res = await fetch(`${API_BASE}/check-email?email=${encodeURIComponent(email)}`, { credentials: 'include' });
         const data = await res.json();
         if (data.valid) {
-            status.style.color = '#0E8345';
-            status.textContent = '✓ ' + (data.message || 'Valid phone number.');
+            status.style.color = '#059669';
+            status.textContent = '✓ ' + (data.message || 'Valid email address.');
             return true;
-        } else {
-            status.style.color = '#D32F2F';
-            status.textContent = '✕ ' + (data.message || 'Invalid phone number.');
-            return false;
         }
+        status.style.color = '#DC2626';
+        status.textContent = '✕ ' + (data.message || 'Invalid email address.');
+        return false;
     } catch (_) {
         status.textContent = '';
         return true;
     }
 }
 
+function showDevOtpBanner(bannerId, data) {
+    const banner = document.getElementById(bannerId);
+    if (!banner) return;
+    if (data && data.devMode && data.devOtp) {
+        banner.innerHTML = `Localhost Dev Mode (no SMTP configured — use code): <strong style="letter-spacing:0.14em;">${escapeHtml(data.devOtp)}</strong>`;
+        banner.classList.remove('hidden');
+    } else {
+        banner.innerHTML = '';
+        banner.classList.add('hidden');
+    }
+}
+
+function openSignupOtpStep(email, data, messageText, msgType = 'info') {
+    pendingSignupEmail = email || '';
+    const targetEl = document.getElementById('verifyTargetEmail');
+    if (targetEl) targetEl.textContent = pendingSignupEmail;
+    const otpInput = document.getElementById('signupOtpInput');
+    if (otpInput) otpInput.value = '';
+    showDevOtpBanner('signupDevOtpBanner', data);
+    switchTab('signup-otp');
+    if (messageText) setAuthMessage(messageText, msgType);
+}
+
 function switchTab(tab) {
     const loginForm = document.getElementById('loginForm');
     const regForm = document.getElementById('registerForm');
+    const signupOtpForm = document.getElementById('signupOtpForm');
     const forgotForm = document.getElementById('forgotForm');
     const tabsWrapper = document.querySelector('.auth-tabs-wrapper');
     const tabs = document.querySelectorAll('.auth-tab-btn');
@@ -90,7 +121,7 @@ function switchTab(tab) {
 
     setAuthMessage('');
 
-    [loginForm, regForm, forgotForm].forEach(f => f && f.classList.add('hidden'));
+    [loginForm, regForm, signupOtpForm, forgotForm].forEach(f => f && f.classList.add('hidden'));
 
     if (tab === 'login') {
         if (tabsWrapper) tabsWrapper.classList.remove('hidden');
@@ -106,27 +137,34 @@ function switchTab(tab) {
         if (tabs[1]) tabs[1].classList.add('active');
         if (indicator) indicator.classList.add('signup-active');
         document.getElementById('regUsername')?.focus();
+    } else if (tab === 'signup-otp') {
+        if (tabsWrapper) tabsWrapper.classList.add('hidden');
+        if (signupOtpForm) signupOtpForm.classList.remove('hidden');
+        document.getElementById('signupOtpInput')?.focus();
     } else if (tab === 'forgot') {
+        forgotStep = 1;
+        forgotTargetEmail = '';
+        document.getElementById('forgotStep2Fields')?.classList.add('hidden');
+        showDevOtpBanner('forgotDevOtpBanner', null);
+        const btn = document.getElementById('forgotSubmitBtn');
+        if (btn) btn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">send</span> <span>Send Reset Code</span>';
+        const idInput = document.getElementById('forgotIdentifier');
+        if (idInput) idInput.readOnly = false;
         if (tabsWrapper) tabsWrapper.classList.add('hidden');
         if (forgotForm) forgotForm.classList.remove('hidden');
-        document.getElementById('forgotUsername')?.focus();
+        idInput?.focus();
     }
 }
 
 function togglePasswordVisibility(inputId, btn) {
     const input = document.getElementById(inputId);
     if (!input) return;
-
-    const icon = btn.querySelector('.material-symbols-outlined') || btn.querySelector('i');
+    const icon = btn.querySelector('.material-symbols-outlined');
     if (input.type === 'password') {
         input.type = 'text';
-        btn.setAttribute('aria-label', 'Hide password');
-        btn.setAttribute('title', 'Hide password');
         if (icon) icon.textContent = 'visibility_off';
     } else {
         input.type = 'password';
-        btn.setAttribute('aria-label', 'Show password');
-        btn.setAttribute('title', 'Show password');
         if (icon) icon.textContent = 'visibility';
     }
 }
@@ -140,7 +178,7 @@ async function checkAlreadyLoggedIn() {
                 window.location.href = "index.html";
             }
         }
-    } catch (_) { /* offline or server down */ }
+    } catch (_) {}
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -151,132 +189,223 @@ async function handleLogin(e) {
     e.preventDefault();
     const username = document.getElementById('loginUsername').value.trim();
     const password = document.getElementById('loginPassword').value;
+    const btn = document.getElementById('loginSubmitBtn');
 
     if (!username || !password) {
-        setAuthMessage("Please enter username/phone and password.", "error");
+        setAuthMessage("Please enter your email/username and password.", "error");
         return;
     }
 
+    if (btn) btn.disabled = true;
     try {
         setAuthMessage("Signing in...", "info");
-
         const response = await fetch(`${API_BASE}/login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
             body: JSON.stringify({ username, password })
         });
-
         const data = await response.json();
 
         if (response.ok) {
-            setAuthMessage("Login Successful! Redirecting...", "success");
-            setTimeout(() => {
-                window.location.href = "index.html";
-            }, 600);
-        } else {
-            setAuthMessage(data.message || "Invalid username/phone or password!", "error");
+            setAuthMessage("Signed in! Redirecting...", "success");
+            window.location.href = "index.html";
+            return;
         }
-    } catch (err) {
-        setAuthMessage("Network or server connection error. Verify Spring Boot is running.", "error");
+        if (response.status === 403 && data.requiresVerification && data.email) {
+            openSignupOtpStep(data.email, data, data.message, 'info');
+            return;
+        }
+        setAuthMessage(data.message || "Invalid credentials!", "error");
+    } catch (_) {
+        setAuthMessage("Server connection error. Ensure the backend is running.", "error");
+    } finally {
+        if (btn) btn.disabled = false;
     }
 }
 
 async function handleRegister(e) {
     e.preventDefault();
     const username = document.getElementById('regUsername').value.trim();
-    const phone = document.getElementById('regPhone').value.trim();
+    const email = document.getElementById('regEmail').value.trim().toLowerCase();
     const password = document.getElementById('regPassword').value;
+    const btn = document.getElementById('regSubmitBtn');
 
-    if (!username || !phone || !password) {
-        setAuthMessage("Please enter username, phone number, and password.", "error");
+    if (!username || username.length < 2) {
+        setAuthMessage("Username must be at least 2 characters.", "error");
         return;
     }
-
-    if (!isValidPhoneClient(phone)) {
-        setAuthMessage("Phone number must be a valid 10-digit number (9 digits is not accepted).", "error");
+    if (!isValidEmailClient(email)) {
+        setAuthMessage("Enter a valid email address for verification.", "error");
         return;
     }
-
-    if (password.length < 4) {
+    if (!password || password.length < 4) {
         setAuthMessage("Password must be at least 4 characters long.", "error");
         return;
     }
 
+    if (btn) btn.disabled = true;
     try {
-        setAuthMessage("Creating your account...", "info");
-
+        setAuthMessage("Sending verification code...", "info");
         const response = await fetch(`${API_BASE}/register`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
-            body: JSON.stringify({ username, phone, password })
+            body: JSON.stringify({ username, email, password })
         });
-
         const data = await response.json();
 
-        if (response.ok) {
-            setAuthMessage("Account created! Signing you in...", "success");
-            try {
-                const loginRes = await fetch(`${API_BASE}/login`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    credentials: 'include',
-                    body: JSON.stringify({ username, password })
-                });
-                if (loginRes.ok) {
-                    setTimeout(() => { window.location.href = "index.html"; }, 600);
-                    return;
-                }
-            } catch (_) {}
-
-            switchTab('login');
-            const loginUserInput = document.getElementById('loginUsername');
-            if (loginUserInput) loginUserInput.value = username;
-            setAuthMessage("Account created successfully! Please sign in.", "success");
+        if (response.ok && data.requiresVerification) {
+            openSignupOtpStep(data.email || email, data, data.message, 'success');
         } else {
             setAuthMessage(data.message || "Registration failed.", "error");
         }
-    } catch (err) {
-        setAuthMessage("Server error. Ensure Spring Boot is active.", "error");
+    } catch (_) {
+        setAuthMessage("Server error while registering.", "error");
+    } finally {
+        if (btn) btn.disabled = false;
     }
 }
 
-async function handleForgotSubmit(e) {
+async function handleVerifySignupOtp(e) {
     e.preventDefault();
-    const username = document.getElementById('forgotUsername').value.trim();
-    const phone = document.getElementById('forgotPhone').value.trim();
-    const newPassword = document.getElementById('forgotNewPwd').value;
-
-    if (!username || !phone || !newPassword) {
-        setAuthMessage("Please enter username, registered phone number, and new password.", "error");
-        return;
-    }
-    if (newPassword.length < 4) {
-        setAuthMessage("New password must be at least 4 characters long.", "error");
+    const otp = document.getElementById('signupOtpInput').value.trim();
+    if (!pendingSignupEmail || !otp || otp.length !== 6) {
+        setAuthMessage("Enter the 6-digit verification code sent to your email.", "error");
         return;
     }
 
     try {
-        setAuthMessage("Verifying phone number & resetting password...", "info");
-        const res = await fetch(`${API_BASE}/forgot-password`, {
+        setAuthMessage("Verifying code...", "info");
+        const res = await fetch(`${API_BASE}/verify-signup-otp`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username, phone, newPassword })
+            credentials: 'include',
+            body: JSON.stringify({ email: pendingSignupEmail, otp })
+        });
+        const data = await res.json();
+
+        if (res.ok) {
+            setAuthMessage(data.message || "Email verified! Opening planner...", "success");
+            window.location.href = "index.html";
+        } else {
+            setAuthMessage(data.message || "Invalid or expired code.", "error");
+        }
+    } catch (_) {
+        setAuthMessage("Network error while verifying code.", "error");
+    }
+}
+
+async function handleResendSignupOtp() {
+    if (!pendingSignupEmail) return;
+    const btn = document.getElementById('resendSignupOtpBtn');
+    if (btn) btn.disabled = true;
+
+    try {
+        setAuthMessage("Sending new verification code...", "info");
+        const res = await fetch(`${API_BASE}/resend-signup-otp`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ email: pendingSignupEmail })
         });
         const data = await res.json();
         if (res.ok) {
-            setAuthMessage(data.message || "Password reset! Switching to Sign In...", "success");
-            setTimeout(() => {
-                switchTab('login');
-                const loginInput = document.getElementById('loginUsername');
-                if (loginInput) loginInput.value = username;
-                setAuthMessage("Password reset successful! Sign in with your new password.", "success");
-            }, 900);
+            showDevOtpBanner('signupDevOtpBanner', data);
+            setAuthMessage(data.message || "Fresh verification code sent.", "success");
+            let sec = 20;
+            clearInterval(resendCooldownTimer);
+            if (btn) btn.textContent = `Resend in ${sec}s`;
+            resendCooldownTimer = setInterval(() => {
+                sec--;
+                if (sec <= 0) {
+                    clearInterval(resendCooldownTimer);
+                    if (btn) { btn.disabled = false; btn.textContent = 'Resend Code'; }
+                } else if (btn) {
+                    btn.textContent = `Resend in ${sec}s`;
+                }
+            }, 1000);
         } else {
-            setAuthMessage(data.message || "Could not reset password.", "error");
+            setAuthMessage(data.message || "Could not resend code.", "error");
+            if (btn) btn.disabled = false;
         }
     } catch (_) {
-        setAuthMessage("Network error. Ensure Spring Boot is running.", "error");
+        setAuthMessage("Network error resending code.", "error");
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function handleForgotPasswordStep(e) {
+    e.preventDefault();
+    const idInput = document.getElementById('forgotIdentifier');
+    const identifier = idInput ? idInput.value.trim() : '';
+    const btn = document.getElementById('forgotSubmitBtn');
+
+    if (forgotStep === 1) {
+        if (!identifier) {
+            setAuthMessage("Enter your registered email or username.", "error");
+            return;
+        }
+        if (btn) btn.disabled = true;
+        try {
+            setAuthMessage("Sending reset code...", "info");
+            const res = await fetch(`${API_BASE}/forgot-password`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({ identifier })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                forgotStep = 2;
+                forgotTargetEmail = data.email;
+                if (idInput) idInput.readOnly = true;
+                document.getElementById('forgotStep2Fields')?.classList.remove('hidden');
+                showDevOtpBanner('forgotDevOtpBanner', data);
+                if (btn) btn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">lock_reset</span> <span>Verify &amp; Reset Password</span>';
+                setAuthMessage(data.message || "Reset code sent.", "success");
+                document.getElementById('forgotOtpInput')?.focus();
+            } else {
+                setAuthMessage(data.message || "Account not found.", "error");
+            }
+        } catch (_) {
+            setAuthMessage("Network error sending reset code.", "error");
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    } else {
+        const otp = document.getElementById('forgotOtpInput').value.trim();
+        const newPassword = document.getElementById('forgotNewPwd').value;
+        if (!otp || otp.length !== 6) {
+            setAuthMessage("Enter the 6-digit reset code.", "error");
+            return;
+        }
+        if (!newPassword || newPassword.length < 4) {
+            setAuthMessage("New password must be at least 4 characters long.", "error");
+            return;
+        }
+        if (btn) btn.disabled = true;
+        try {
+            setAuthMessage("Resetting password...", "info");
+            const res = await fetch(`${API_BASE}/reset-password`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({ email: forgotTargetEmail, otp, newPassword })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                switchTab('login');
+                const loginInput = document.getElementById('loginUsername');
+                if (loginInput) loginInput.value = forgotTargetEmail;
+                setAuthMessage(data.message || "Password reset! You can sign in now.", "success");
+            } else {
+                setAuthMessage(data.message || "Could not reset password.", "error");
+            }
+        } catch (_) {
+            setAuthMessage("Network error resetting password.", "error");
+        } finally {
+            if (btn) btn.disabled = false;
+        }
     }
 }

@@ -9,6 +9,7 @@ import com.gojo.recipemealplanner.service.CurrentUserService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -34,6 +35,7 @@ public class PlanController {
 
     // 1. Get all scheduled meals for the currently signed-in user
     @GetMapping
+    @Transactional(readOnly = true)
     public List<PlanEntry> getAllPlans(HttpServletRequest request) {
         return currentUserService.getCurrentUser(request)
                 .map(planRepository::findByUser)

@@ -3,11 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Smart Recipe Planner & Meal Organizer</title>
-    <!-- Google Material Symbols -->
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
-    <!-- Apple Minimalist CSS -->
-    <link rel="stylesheet" href="style.css?v=20261204j">
+    <title>Smart Recipe Planner &amp; Meal Organizer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://images.unsplash.com" crossorigin>
+    <link rel="dns-prefetch" href="https://images.unsplash.com">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+    <link rel="stylesheet" href="style.css?v=20261206d">
 </head>
 <body>
 
@@ -21,151 +23,168 @@
             </div>
         </div>
         <h2 class="app-loader-title">Smart Recipe Planner</h2>
-        <p id="appLoaderText" class="app-loader-subtitle">Preparing your kitchen &amp; 220+ recipes...</p>
+        <p id="appLoaderText" class="app-loader-subtitle">Loading your kitchen &amp; 220+ recipes...</p>
         <div class="app-loader-progress-track" aria-hidden="true">
             <div class="app-loader-progress-bar"></div>
         </div>
     </div>
 </div>
 
-<!-- NAVIGATION BAR (Dynamic Island) -->
-<header>
-    <a href="index.html" class="brand" aria-label="Smart Recipe Planner Homepage">
-        <span class="brand-symbol-badge">
-            <span class="material-symbols-outlined" aria-hidden="true">restaurant_menu</span>
-        </span>
-        <span>Smart Recipe Planner</span>
-    </a>
-    
-    <nav class="nav-tabs" aria-label="Main Navigation">
-        <button type="button" class="tab-btn active" onclick="switchTab('recipes', event)"><span class="material-symbols-outlined" aria-hidden="true">menu_book</span> <span>Recipes</span></button>
-        <button type="button" class="tab-btn" onclick="switchTab('planner', event)"><span class="material-symbols-outlined" aria-hidden="true">calendar_month</span> <span>Planner</span></button>
-        <button type="button" class="tab-btn" onclick="switchTab('shopping', event)"><span class="material-symbols-outlined" aria-hidden="true">shopping_cart</span> <span>Shopping</span></button>
-    </nav>
+<!-- STICKY TOP NAVBAR -->
+<header class="site-navbar">
+    <div class="navbar-inner">
+        <a href="index.html" class="brand" aria-label="Smart Recipe Planner Homepage">
+            <span class="brand-symbol-badge">
+                <span class="material-symbols-outlined" aria-hidden="true">restaurant_menu</span>
+            </span>
+            <span>Smart Recipe Planner</span>
+        </a>
 
-    <div class="header-right" style="display: flex; align-items: center; gap: 12px;">
-        <div class="lang-switch-badge" style="display: flex; align-items: center; background: rgba(0,0,0,0.06); padding: 3px; border-radius: var(--radius-pill); gap: 4px; border: 1px solid var(--border-subtle);">
-            <button type="button" id="globalLangEn" class="lang-toggle-btn active" onclick="setAppLanguage('en')" title="View in English">🇬🇧 English</button>
-            <button type="button" id="globalLangHi" class="lang-toggle-btn" onclick="setAppLanguage('hi')" title="हिंदी में देखें">🇮🇳 हिन्दी</button>
-        </div>
-        <div id="authNavArea" class="user-auth-badge">
-            <!-- Dynamically populated by script.js -->
-            <a href="login.html" class="auth-nav-link" aria-label="Sign in to your account"><span class="material-symbols-outlined" aria-hidden="true">login</span> <span>Sign In</span></a>
+        <nav class="nav-tabs" aria-label="Main Navigation">
+            <button type="button" class="tab-btn active" onclick="switchTab('recipes', event)">
+                <span class="material-symbols-outlined" aria-hidden="true">menu_book</span>
+                <span>Recipes</span>
+            </button>
+            <button type="button" class="tab-btn" onclick="switchTab('planner', event)">
+                <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>
+                <span>Planner</span>
+            </button>
+            <button type="button" class="tab-btn" onclick="switchTab('shopping', event)">
+                <span class="material-symbols-outlined" aria-hidden="true">shopping_cart</span>
+                <span>Shopping</span>
+            </button>
+        </nav>
+
+        <div class="header-right">
+            <div class="lang-toggle-group" role="group" aria-label="App Language">
+                <button type="button" id="globalLangEn" class="lang-toggle-btn active" onclick="setAppLanguage('en')">EN</button>
+                <button type="button" id="globalLangHi" class="lang-toggle-btn" onclick="setAppLanguage('hi')">हिं</button>
+            </div>
+            <div id="authNavArea" class="user-auth-badge">
+                <a href="login.html" class="auth-nav-link" aria-label="Sign in to your account">
+                    <span class="material-symbols-outlined" aria-hidden="true">login</span>
+                    <span>Sign In</span>
+                </a>
+            </div>
         </div>
     </div>
-
-    <!-- Liquid Glass Distortion Filter Definition -->
-    <svg class="liquid-glass-filter-svg" style="position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none;" aria-hidden="true">
-        <defs>
-            <filter id="container-glass" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
-                <feTurbulence type="fractalNoise" baseFrequency="0.05 0.05" numOctaves="1" seed="1" result="turbulence"/>
-                <feGaussianBlur in="turbulence" stdDeviation="2" result="blurredNoise"/>
-                <feDisplacementMap in="SourceGraphic" in2="blurredNoise" scale="70" xChannelSelector="R" yChannelSelector="B" result="displaced"/>
-                <feGaussianBlur in="displaced" stdDeviation="4" result="finalBlur"/>
-                <feComposite in="finalBlur" in2="finalBlur" operator="over"/>
-            </filter>
-        </defs>
-    </svg>
 </header>
 
-<!-- HERO SECTION (Compact Half-Screen with Simple Words & 3D Visual) -->
-<section class="hero-section" aria-label="Introduction">
+<!-- EDITORIAL HERO -->
+<section class="hero-section">
     <div class="hero-container">
-        <!-- LEFT: SIMPLE WORDS, SMALL SLOGANS & DIRECT ACTIONS -->
-        <div class="hero-content">
-            <div class="hero-pill">
-                <span class="material-symbols-outlined" aria-hidden="true">skillet</span>
-                <span>Cook More • Waste Less</span>
+        <div class="hero-text-col">
+            <div class="hero-eyebrow">
+                <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
+                <span>220+ Bilingual Recipes &bull; Smart Meal Prep</span>
             </div>
-            <h1 class="hero-title">Make Good Food With <span class="hero-gradient-text">What You Have</span></h1>
-            <p class="hero-subtitle">Pick items in your fridge, find fast recipes, and plan your week easily.</p>
+            <h1 class="hero-title">Plan meals effortlessly. Cook with confidence.</h1>
+            <p class="hero-subtitle">Discover chef-curated recipes in English &amp; Hindi, add your own family dishes, scale ingredients per person, and turn weekly plans into instant grocery lists.</p>
             <div class="hero-actions">
-                <button type="button" class="hero-btn-primary" onclick="switchTab('recipes'); document.getElementById('recipes-view').scrollIntoView({behavior: 'smooth'});">
-                    <span class="material-symbols-outlined" aria-hidden="true">search</span> <span>Find Recipes</span>
+                <button type="button" class="btn-submit btn-primary hero-btn-primary" onclick="openWorkspacePanel('addRecipePanel', 'recipeName')">
+                    <span class="material-symbols-outlined" aria-hidden="true">add_circle</span>
+                    <span>Add Custom Recipe</span>
                 </button>
-                <button type="button" class="hero-btn-secondary" style="background:#FFFFFF; color:#111827; border:1px solid rgba(0,0,0,0.12);" onclick="switchTab('planner'); document.getElementById('planner-view').scrollIntoView({behavior: 'smooth'});">
-                    <span class="material-symbols-outlined" aria-hidden="true" style="color:#111827;">calendar_month</span> <span style="color:#111827;">Meal Planner</span>
-                </button>
-                <button type="button" class="hero-btn-secondary" style="background:#FFFFFF; color:#111827; border:1px solid rgba(0,0,0,0.12);" onclick="switchTab('recipes'); document.getElementById('findIngredientsInput').scrollIntoView({behavior: 'smooth'}); document.getElementById('findIngredientsInput').focus();">
-                    <span class="material-symbols-outlined" aria-hidden="true" style="color:#111827;">kitchen</span> <span style="color:#111827;">Match Food</span>
+                <button type="button" class="btn-submit btn-secondary hero-btn-secondary" onclick="openWorkspacePanel('pantryMatcherPanel', 'findIngredientsInput')">
+                    <span class="material-symbols-outlined" aria-hidden="true">kitchen</span>
+                    <span>Match Fridge Items</span>
                 </button>
             </div>
         </div>
 
-        <!-- RIGHT: 3D FLOATING RECIPE CARD & FOOD CHIPS -->
-        <div class="hero-3d-wrapper" aria-hidden="true">
-            <div class="hero-3d-card">
-                <div class="hero-3d-header">
-                    <div class="hero-3d-badge-icon">
-                        <span class="material-symbols-outlined" style="font-size:22px;">local_pizza</span>
-                    </div>
-                    <div>
-                        <div class="hero-3d-title">15-Min Skillet Pizza</div>
-                        <div class="hero-3d-subtitle">
-                            <span class="material-symbols-outlined" style="font-size:13px;">schedule</span>
-                            <span>15 mins • 4 items</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="hero-3d-tags">
-                    <span class="hero-3d-tag">Cheese</span>
-                    <span class="hero-3d-tag">Tomato</span>
-                    <span class="hero-3d-tag">Bread</span>
-                </div>
-                <div class="hero-3d-status">
-                    <span class="material-symbols-outlined" style="font-size:16px; color:#059669;">check_circle</span>
-                    <span>Ready with items in fridge</span>
+        <aside class="hero-summary-card" aria-hidden="true">
+            <div class="hero-summary-top">
+                <span class="hero-summary-badge">
+                    <span class="material-symbols-outlined">skillet</span>
+                </span>
+                <div>
+                    <div class="hero-summary-title">Guided Cooking Mode</div>
+                    <div class="hero-summary-sub">Step timers &bull; Voice audio &bull; Scaling</div>
                 </div>
             </div>
-            <div class="hero-float-chip chip-1">
-                <span class="material-symbols-outlined" style="color:#FF6B00; font-size:14px;">egg</span>
-                <span>3 Eggs</span>
+            <div class="hero-metric-grid">
+                <div class="hero-metric-box">
+                    <span class="hero-metric-num">220+</span>
+                    <span class="hero-metric-label">Dishes</span>
+                </div>
+                <div class="hero-metric-box">
+                    <span class="hero-metric-num">EN / हिं</span>
+                    <span class="hero-metric-label">Bilingual</span>
+                </div>
+                <div class="hero-metric-box">
+                    <span class="hero-metric-num">7-Day</span>
+                    <span class="hero-metric-label">Planner</span>
+                </div>
             </div>
-            <div class="hero-float-chip chip-2">
-                <span class="material-symbols-outlined" style="color:#059669; font-size:14px;">eco</span>
-                <span>Fresh Herbs</span>
+            <div class="hero-summary-footer">
+                <span class="material-symbols-outlined">verified_user</span>
+                <span>Verified email sync across your devices</span>
             </div>
-        </div>
+        </aside>
     </div>
 </section>
 
-<!-- MAIN CONTENT CONTAINER -->
+<!-- MAIN CONTENT -->
 <main class="container">
 
     <!-- TAB 1: RECIPES SECTION -->
     <section id="recipes-view" class="view-section active" aria-label="Recipe Discovery">
-        
-        <!-- Recipe Search and Filter Bar -->
-        <div class="card-box" style="padding: 20px 24px;">
-            <div class="form-grid">
-                <div class="input-with-icon">
+
+        <!-- Search, Filters & Quick Tool Toggles -->
+        <div class="card-box toolbar-card">
+            <div class="toolbar-top-row">
+                <div class="input-with-icon toolbar-search">
                     <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">search</span>
-                    <input type="text" id="searchInput" oninput="filterRecipes()" placeholder="Search saved recipes by name, cuisine, or ingredients..." aria-label="Search saved recipes by name, cuisine, or ingredients">
+                    <input type="text" id="searchInput" oninput="debouncedFilterRecipes()" placeholder="Search recipes by name, cuisine, or ingredients..." aria-label="Search saved recipes by name, cuisine, or ingredients">
                 </div>
-                <div class="input-with-icon">
-                    <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">tune</span>
-                    <select id="filterDiet" onchange="filterRecipes()" aria-label="Filter recipes by diet">
-                        <option value="All">All Diets</option>
-                        <option value="Veg">Vegetarian</option>
-                        <option value="Non-Veg">Non-Vegetarian</option>
-                        <option value="Vegan">Vegan</option>
-                    </select>
+                <div class="toolbar-selects">
+                    <div class="input-with-icon">
+                        <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">tune</span>
+                        <select id="filterDiet" onchange="filterRecipes()" aria-label="Filter recipes by diet">
+                            <option value="All">All Diets</option>
+                            <option value="Veg">Vegetarian</option>
+                            <option value="Non-Veg">Non-Vegetarian</option>
+                            <option value="Vegan">Vegan</option>
+                        </select>
+                    </div>
+                    <div class="input-with-icon">
+                        <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">folder_shared</span>
+                        <select id="filterScope" onchange="filterRecipes()" aria-label="Filter by recipe ownership">
+                            <option value="all">All Recipes</option>
+                            <option value="mine">My Saved Recipes</option>
+                            <option value="builtin">Built-in Recipes</option>
+                        </select>
+                    </div>
                 </div>
-                <div class="input-with-icon">
-                    <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">folder_shared</span>
-                    <select id="filterScope" onchange="filterRecipes()" aria-label="Filter by recipe ownership">
-                        <option value="all">All Recipes</option>
-                        <option value="mine">My Saved Recipes</option>
-                        <option value="builtin">Built-in Recipes</option>
-                    </select>
+                <div class="toolbar-drawer-btns">
+                    <button type="button" id="togglePantryBtn" class="btn-submit btn-secondary btn-sm" onclick="toggleWorkspacePanel('pantryMatcherPanel', 'findIngredientsInput')">
+                        <span class="material-symbols-outlined" aria-hidden="true">kitchen</span>
+                        <span>Pantry Match</span>
+                    </button>
+                    <button type="button" id="toggleAddRecipeBtn" class="btn-submit btn-primary btn-sm" onclick="toggleWorkspacePanel('addRecipePanel', 'recipeName')">
+                        <span class="material-symbols-outlined" aria-hidden="true">add</span>
+                        <span>Add Recipe</span>
+                    </button>
                 </div>
+            </div>
+            <div id="mealFilterPills" class="meal-filter-pills" role="group" aria-label="Filter by meal category">
+                <span class="meal-filter-label">Category:</span>
+                <button type="button" class="meal-pill active" onclick="setMealFilter('All', this)">All Meals</button>
+                <button type="button" class="meal-pill" onclick="setMealFilter('Breakfast', this)">Breakfast</button>
+                <button type="button" class="meal-pill" onclick="setMealFilter('Lunch', this)">Lunch</button>
+                <button type="button" class="meal-pill" onclick="setMealFilter('Dinner', this)">Dinner</button>
             </div>
         </div>
 
-        <!-- Ingredient Recipe Matcher Section -->
-        <div class="card-box generator-card">
-            <h2><span class="material-symbols-outlined" aria-hidden="true">kitchen</span> Find Recipes by Ingredients</h2>
-            <div class="form-grid">
+        <!-- Collapsible Panel: Pantry Ingredient Matcher -->
+        <div id="pantryMatcherPanel" class="card-box generator-card drawer-panel hidden-panel">
+            <div class="drawer-header">
+                <h2 style="margin:0;"><span class="material-symbols-outlined" aria-hidden="true">kitchen</span> Find Recipes by Ingredients</h2>
+                <button type="button" class="modal-close-btn" onclick="toggleWorkspacePanel('pantryMatcherPanel')" aria-label="Close ingredient matcher">
+                    <span class="material-symbols-outlined" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <div class="form-grid" style="margin-top:16px;">
                 <div class="input-with-icon full-width">
                     <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">kitchen</span>
                     <input type="text" id="findIngredientsInput" placeholder="Enter ingredients you have (e.g. paneer, tomato, garlic, rice)" aria-label="Enter ingredients you have">
@@ -177,41 +196,41 @@
             <div id="foundRecipesArea" style="margin-top: 18px; display: grid; gap: 12px;"></div>
         </div>
 
-        <!-- Add New Recipe Section -->
-        <div class="card-box">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-                <h2 style="margin-bottom:0;"><span class="material-symbols-outlined" aria-hidden="true">add_circle</span> Add New Recipe</h2>
-                <span id="addRecipeAccountNote" class="account-scope-pill">Sign in to save private recipes to your account</span>
+        <!-- Collapsible Panel: Add New Recipe -->
+        <div id="addRecipePanel" class="card-box drawer-panel hidden-panel">
+            <div class="drawer-header" style="margin-bottom:14px;">
+                <div style="display:flex; align-items:center; flex-wrap:wrap; gap:10px;">
+                    <h2 style="margin:0;"><span class="material-symbols-outlined" aria-hidden="true">add_circle</span> Add New Recipe</h2>
+                    <span id="addRecipeAccountNote" class="account-scope-pill">Sign in to save private recipes to your account</span>
+                </div>
+                <button type="button" class="modal-close-btn" onclick="toggleWorkspacePanel('addRecipePanel')" aria-label="Close add recipe form">
+                    <span class="material-symbols-outlined" aria-hidden="true">close</span>
+                </button>
             </div>
             <form id="recipeForm">
                 <div class="form-grid">
                     <input type="text" id="recipeName" placeholder="Recipe Name" required aria-label="Recipe Name">
-                    
                     <select id="dietPref" required aria-label="Dietary Preference">
                         <option value="" disabled selected>Dietary Preference</option>
                         <option value="Veg">Vegetarian</option>
                         <option value="Non-Veg">Non-Vegetarian</option>
                         <option value="Vegan">Vegan</option>
                     </select>
-
                     <input type="text" id="cuisine" placeholder="Cuisine (e.g. Italian, Indian, Mexican)" required aria-label="Cuisine">
                     <input type="number" id="prepTime" min="1" step="1" placeholder="Prep Time (Minutes)" required aria-label="Prep Time in Minutes">
-
                     <select id="mealType" required aria-label="Meal Category">
                         <option value="" disabled selected>Meal Category</option>
                         <option value="Breakfast">Breakfast</option>
                         <option value="Lunch">Lunch</option>
                         <option value="Dinner">Dinner</option>
                     </select>
-
                     <input type="number" id="calories" min="1" placeholder="Calories (kcal)" required aria-label="Calories">
                     <input type="number" id="servings" min="1" max="50" step="1" placeholder="Serves How Many People (e.g. 4)" required aria-label="Serves how many people">
                     <input type="text" id="macros" placeholder="Macros (e.g. P: 24g, C: 42g, F: 12g)" aria-label="Macronutrients">
                     <input type="url" id="recipeImageUrl" class="full-width" placeholder="Image URL (e.g. Unsplash or direct image link)" aria-label="Recipe Image URL">
-
                     <textarea id="ingredients" class="full-width" rows="2" placeholder="Ingredients (Comma separated: 200g paneer, 2 tomatoes, 1 onion, 2 cloves garlic)" required aria-label="Ingredients list"></textarea>
                     <textarea id="instructions" class="full-width" rows="3" placeholder="Cooking Steps in English (Period or newline separated: Chop vegetables. Heat olive oil. Simmer for 10 minutes.)" required aria-label="Cooking instructions"></textarea>
-                    <textarea id="instructionsHindi" class="full-width" rows="2" placeholder="Cooking Steps in Hindi / हिंदी में निर्देश (वैकल्पिक: कड़ाही में तेल गरम करें। प्याज भूनें...)" aria-label="Cooking instructions in Hindi"></textarea>
+                    <textarea id="instructionsHindi" class="full-width" rows="2" placeholder="Cooking Steps in Hindi / हिंदी में निर्देश (वैकल्पिक)" aria-label="Cooking instructions in Hindi"></textarea>
                 </div>
                 <br>
                 <button type="submit" class="btn-submit btn-primary">
@@ -222,18 +241,22 @@
 
         <!-- Saved Recipes Grid Section -->
         <div class="section-header">
-            <h2 class="section-title"><span class="material-symbols-outlined" aria-hidden="true">menu_book</span> Saved Recipes</h2>
+            <h2 class="section-title"><span class="material-symbols-outlined" aria-hidden="true">menu_book</span> Recipe Collection</h2>
             <span id="recipeCountBadge" class="badge-highlight"><span class="material-symbols-outlined" aria-hidden="true">menu_book</span> 0 Recipes</span>
         </div>
-        
+
         <div class="recipes-grid" id="recipeCards"></div>
+        <div id="recipeLoadMoreWrap" class="recipe-load-more-wrap" style="display:none;"></div>
     </section>
 
     <!-- TAB 2: WEEKLY MEAL PLANNER -->
     <section id="planner-view" class="view-section" aria-label="Weekly Meal Planner">
         <div class="card-box">
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
-                <h2><span class="material-symbols-outlined" aria-hidden="true">calendar_month</span> Assign Meal to Schedule</h2>
+                <div style="display:flex; align-items:center; flex-wrap:wrap; gap:12px;">
+                    <h2 style="margin-bottom:0;"><span class="material-symbols-outlined" aria-hidden="true">calendar_month</span> Assign Meal to Schedule</h2>
+                    <span id="plannerStatsBadge" class="badge-highlight">0 Meals Scheduled</span>
+                </div>
                 <button type="button" class="btn-submit btn-danger btn-sm" onclick="clearFullPlan()" aria-label="Reset entire week schedule">
                     <span class="material-symbols-outlined" aria-hidden="true">restart_alt</span> <span>Reset Week Schedule</span>
                 </button>
@@ -249,9 +272,7 @@
                     <option value="Saturday">Saturday</option>
                     <option value="Sunday">Sunday</option>
                 </select>
-
                 <select id="planRecipe" aria-label="Select recipe for meal plan"></select>
-
                 <button type="button" class="btn-submit btn-primary" onclick="addToPlan()">
                     <span class="material-symbols-outlined" aria-hidden="true">add_task</span> <span>Add to Weekly Plan</span>
                 </button>
@@ -265,19 +286,27 @@
     <section id="shopping-view" class="view-section" aria-label="Automated Shopping List">
         <div class="card-box">
             <h2><span class="material-symbols-outlined" aria-hidden="true">shopping_cart</span> Automated Shopping List</h2>
-            
+
             <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 24px; flex-wrap: wrap;">
                 <button type="button" class="btn-submit btn-whatsapp" onclick="shareWhatsApp()" aria-label="Share full shopping list via WhatsApp">
                     <span class="material-symbols-outlined" aria-hidden="true">share</span> <span>WhatsApp Share</span>
                 </button>
-                
                 <button type="button" class="btn-submit btn-secondary" onclick="copyShoppingList()" aria-label="Copy full shopping list to clipboard">
                     <span class="material-symbols-outlined" aria-hidden="true">content_copy</span> <span>Copy Full List</span>
                 </button>
-
                 <button type="button" class="btn-submit btn-secondary" onclick="downloadTxtList()" aria-label="Download shopping list as a text file">
                     <span class="material-symbols-outlined" aria-hidden="true">download</span> <span>Download .TXT</span>
                 </button>
+            </div>
+
+            <div id="shoppingProgressWrap" class="shopping-progress-card" style="display:none;">
+                <div class="shopping-progress-top">
+                    <span id="shoppingProgressLabel">0 of 0 items checked</span>
+                    <span id="shoppingProgressPct">0%</span>
+                </div>
+                <div class="shopping-progress-track">
+                    <div id="shoppingProgressFill" class="shopping-progress-fill" style="width:0%;"></div>
+                </div>
             </div>
 
             <ul class="shopping-list" id="shoppingList"></ul>
@@ -296,7 +325,7 @@
                 </span>
                 <span>Smart Recipe Planner</span>
             </a>
-            <p class="footer-copyright">&copy; 2026 Smart Recipe Planner. Modern, intelligent culinary organization.</p>
+            <p class="footer-copyright">&copy; 2026 Smart Recipe Planner. Thoughtful culinary organization.</p>
         </div>
         <div class="footer-links">
             <button type="button" class="footer-link" onclick="switchTab('recipes')"><span class="material-symbols-outlined" aria-hidden="true">menu_book</span> <span>Recipes</span></button>
@@ -307,7 +336,7 @@
     </div>
 </footer>
 
-<!-- COOKING MODE MODAL WITH AUDIO -->
+<!-- COOKING MODE MODAL -->
 <div class="modal" id="cookingModal" role="dialog" aria-modal="true" aria-labelledby="modalRecipeTitle">
     <div class="modal-content">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
@@ -320,11 +349,10 @@
             </button>
         </div>
 
-        <!-- Recipe Image Banner in Cooking Modal -->
-        <div id="modalRecipeImageContainer" style="width: 100%; height: 210px; border-radius: var(--radius-lg); overflow: hidden; margin: 12px 0 16px; background: #e9ecef; box-shadow: 0 3px 10px rgba(0,0,0,0.1);">
+        <div id="modalRecipeImageContainer" style="width: 100%; height: 210px; border-radius: var(--radius-lg); overflow: hidden; margin: 12px 0 16px; background: #F1F5F9; border:1px solid var(--border-light);">
             <img id="modalRecipeImg" src="" alt="Recipe Image" style="width: 100%; height: 100%; object-fit: cover; display: block;">
         </div>
-        
+
         <div class="timer-box">
             <div class="timer-display" id="timerDisplay" aria-live="polite" aria-atomic="true">00:00</div>
             <div style="display:flex; gap:12px; justify-content:center; margin-top:16px; flex-wrap:wrap;">
@@ -336,7 +364,7 @@
                 </button>
             </div>
         </div>
-        
+
         <!-- Servings / People Scaler & Ingredients -->
         <div id="modalServingsCard" class="modal-servings-card">
             <div class="modal-servings-top">
@@ -346,7 +374,7 @@
                 </div>
                 <div class="servings-stepper">
                     <button type="button" class="servings-step-btn" onclick="adjustCookServings(-1)" aria-label="Decrease people">−</button>
-                    <span id="modalServingsCount" class="servings-count-pill">4 People</span>
+                    <span id="modalServingsCount" class="servings-count-pill">N/A</span>
                     <button type="button" class="servings-step-btn" onclick="adjustCookServings(1)" aria-label="Increase people">+</button>
                 </div>
             </div>
@@ -354,47 +382,52 @@
         </div>
 
         <!-- Audio Language Selector -->
-        <div class="speech-lang-container" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; background: var(--bg-subtle); padding: 10px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-subtle); flex-wrap: wrap; gap: 8px;">
+        <div class="speech-lang-container" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; background: var(--bg-subtle); padding: 10px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-light); flex-wrap: wrap; gap: 8px;">
             <div style="display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.88rem; color: var(--text-primary);">
                 <span class="material-symbols-outlined" style="color: var(--btn-primary-bg);" aria-hidden="true">record_voice_over</span>
                 <span>Listen In / सुनने की भाषा:</span>
             </div>
-            <div class="speech-lang-selector" style="display: flex; gap: 6px;">
-                <button type="button" id="langBtnEn" class="btn-submit btn-sm active" style="padding: 6px 14px; font-size: 0.82rem;" onclick="setCookingLanguage('en')">🇬🇧 English</button>
-                <button type="button" id="langBtnHi" class="btn-submit btn-secondary btn-sm" style="padding: 6px 14px; font-size: 0.82rem;" onclick="setCookingLanguage('hi')">🇮🇳 हिन्दी (Hindi)</button>
+            <div style="display: flex; gap: 6px;">
+                <button type="button" id="langBtnEn" class="btn-submit btn-primary btn-sm active" onclick="setCookingLanguage('en')">English</button>
+                <button type="button" id="langBtnHi" class="btn-submit btn-secondary btn-sm" onclick="setCookingLanguage('hi')">हिंदी (Hindi)</button>
             </div>
         </div>
 
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 8px;">
-            <h3 style="margin: 0; font-size: 1.1rem; color: var(--text-primary); font-weight: 700; display: flex; align-items: center; gap: 8px;">
-                <span class="material-symbols-outlined" style="color: var(--btn-primary-bg);" aria-hidden="true">format_list_numbered</span>
-                <span id="cookingStepsHeading">Cooking Steps:</span>
-            </h3>
-            <button type="button" id="speakAllBtn" class="btn-submit btn-secondary btn-sm" onclick="toggleSpeakAllSteps()">
-                <span class="material-symbols-outlined" id="speakAllIcon" aria-hidden="true">volume_up</span> <span id="speakAllText">Listen All Steps</span>
-            </button>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+            <h3 id="cookingStepsHeading" style="font-size: 1.05rem; margin: 0; font-weight: 800; color: var(--text-primary);">Cooking Steps:</h3>
+            <div style="display: flex; gap: 8px;">
+                <button type="button" id="speakAllBtn" class="btn-submit btn-primary btn-sm" onclick="toggleSpeakAllSteps()">
+                    <span class="material-symbols-outlined" aria-hidden="true">volume_up</span> <span id="speakAllText">Listen All Steps</span>
+                </button>
+                <button type="button" class="btn-submit btn-secondary btn-sm" onclick="stopSpeech()" title="Stop Voice">
+                    <span class="material-symbols-outlined" aria-hidden="true">stop</span>
+                </button>
+            </div>
         </div>
-        <div id="modalSteps"></div>
+
+        <ul class="steps-list" id="modalSteps"></ul>
         <br>
-        <button type="button" class="btn-submit btn-secondary" style="width:100%;" onclick="closeModal()">
+        <button type="button" class="btn-submit btn-secondary" onclick="closeModal()" style="width:100%;">
             <span class="material-symbols-outlined" aria-hidden="true">close</span> <span>Close Cooking Mode</span>
         </button>
     </div>
 </div>
 
-<!-- ACCOUNT DETAILS DIALOG (Apple Glass Design) -->
+<!-- ACCOUNT DETAILS DIALOG -->
 <dialog id="accountDialog" class="account-dialog" aria-labelledby="accDialogTitle">
   <div class="account-modal-shell">
-    <!-- Profile Header Banner -->
     <div class="account-hero-header">
       <div class="account-hero-left">
         <div id="accAvatarLetter" class="account-avatar" aria-hidden="true">U</div>
         <div>
-          <h2 id="accDialogTitle" class="account-hero-title">My Account</h2>
+          <h2 id="accDialogTitle" class="account-hero-title">Account Settings</h2>
           <div class="account-hero-meta">
             <span id="accUsername" class="account-handle">@user</span>
             <span class="account-dot" aria-hidden="true">&bull;</span>
-            <span id="accPhoneDisplay" class="account-email-sub">No phone number added</span>
+            <span id="accEmailDisplay" class="account-email-sub">No email linked</span>
+            <span id="accEmailVerifiedPill" class="email-status-pill verified" style="display:none;">
+              <span class="material-symbols-outlined" style="font-size:13px;" aria-hidden="true">verified</span> Verified
+            </span>
           </div>
           <div id="accStatsBadge" class="account-stats-pill">0 Saved Recipes &bull; 0 Planned Meals</div>
         </div>
@@ -405,6 +438,43 @@
     </div>
 
     <div class="account-modal-body">
+      <!-- Verified Email Change Card -->
+      <form onsubmit="handleRequestEmailChange(event)" class="account-section-card">
+        <div class="account-section-head">
+          <span class="material-symbols-outlined account-sec-icon" aria-hidden="true">mail</span>
+          <div>
+            <h3>Email Address (OTP Verified)</h3>
+            <p>Changing your email sends a 6-digit verification code to confirm ownership before updating.</p>
+          </div>
+        </div>
+        <div class="account-inline-row">
+          <div class="input-with-icon" style="flex:1; min-width:200px;">
+            <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">mail</span>
+            <input type="email" id="accEmailInput" placeholder="Enter new email address" autocomplete="email" oninput="validateAccountEmailLive()" required>
+          </div>
+          <button type="submit" id="accSendEmailOtpBtn" class="btn-submit btn-primary btn-sm" style="white-space:nowrap;">
+            <span class="material-symbols-outlined" aria-hidden="true">send</span>
+            <span>Send Verification Code</span>
+          </button>
+        </div>
+
+        <div id="accEmailOtpBox" class="acc-verify-box" style="display:none;">
+          <p id="accEmailPendingHint" style="font-size:0.8rem; font-weight:600; color:var(--text-body); margin-bottom:8px;"></p>
+          <div id="accEmailDevHint" class="dev-otp-banner" style="display:none;"></div>
+          <div class="account-inline-row">
+            <div class="input-with-icon" style="flex:1; min-width:160px;">
+              <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">pin</span>
+              <input type="text" id="accEmailOtpInput" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="Enter 6-digit OTP">
+            </div>
+            <button type="button" onclick="handleVerifyEmailChange()" class="btn-submit btn-success btn-sm" style="white-space:nowrap;">
+              <span class="material-symbols-outlined" aria-hidden="true">verified</span>
+              <span>Verify &amp; Save Email</span>
+            </button>
+          </div>
+        </div>
+        <div id="accEmailMsg" class="acc-msg" role="status" aria-live="polite"></div>
+      </form>
+
       <!-- Username Card -->
       <form onsubmit="handleUpdateUsername(event)" class="account-section-card">
         <div class="account-section-head">
@@ -425,28 +495,6 @@
           </button>
         </div>
         <div id="accUsernameMsg" class="acc-msg" role="status" aria-live="polite"></div>
-      </form>
-
-      <!-- Phone Number Card -->
-      <form onsubmit="handleUpdatePhone(event)" class="account-section-card">
-        <div class="account-section-head">
-          <span class="material-symbols-outlined account-sec-icon" aria-hidden="true">call</span>
-          <div>
-            <h3>Phone Number</h3>
-            <p>Used to sign in and recover your password if you forget it.</p>
-          </div>
-        </div>
-        <div class="account-inline-row">
-          <div class="input-with-icon" style="flex:1; min-width:200px;">
-            <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">call</span>
-            <input type="tel" id="accPhoneInput" minlength="10" maxlength="16" placeholder="e.g. 9876543210 or +919876543210" autocomplete="tel" oninput="validateAccountPhoneLive()" onblur="validateAccountPhoneLive()" required>
-          </div>
-          <button type="submit" class="btn-submit btn-primary btn-sm" style="white-space:nowrap;">
-            <span class="material-symbols-outlined" aria-hidden="true">save</span>
-            <span>Save Phone</span>
-          </button>
-        </div>
-        <div id="accPhoneMsg" class="acc-msg" role="status" aria-live="polite"></div>
       </form>
 
       <!-- Change Password Card -->
@@ -509,7 +557,6 @@
   </div>
 </dialog>
 
-<!-- Custom JavaScript -->
-<script src="script.js?v=20261204j"></script>
+<script src="script.js?v=20261206d"></script>
 </body>
 </html>

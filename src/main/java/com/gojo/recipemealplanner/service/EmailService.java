@@ -16,7 +16,11 @@ import javax.naming.directory.Attributes;
 import javax.naming.directory.DirContext;
 import javax.naming.directory.InitialDirContext;
 import java.util.Hashtable;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
 @Service
@@ -41,8 +45,22 @@ public class EmailService {
     @Value("${spring.mail.username:}")
     private String mailUsername;
 
+    @Value("${spring.mail.password:}")
+    private String mailPassword;
+
+    private final Map<String, Boolean> dnsCache = new ConcurrentHashMap<>();
+    private final ExecutorService mailExecutor = Executors.newFixedThreadPool(2, r -> {
+        Thread t = new Thread(r, "email-dispatch");
+        t.setDaemon(true);
+        return t;
+    });
+
     public boolean isConfigured() {
-        return mailSender != null && mailUsername != null && !mailUsername.trim().isEmpty();
+        return mailSender != null
+                && mailUsername != null && !mailUsername.trim().isEmpty()
+                && !mailUsername.contains("your-email@")
+                && mailPassword != null && !mailPassword.trim().isEmpty()
+                && !mailPassword.contains("your-16-char-app-password");
     }
 
     /**
@@ -77,11 +95,18 @@ public class EmailService {
                     "Email domain '" + domain + "' looks like a typo. Please check the spelling.");
         }
 
-        // DNS MX / A record verification
+        Boolean cachedValid = dnsCache.get(domain);
+        if (cachedValid != null) {
+            return cachedValid
+                    ? new ValidationResult(true, clean, "Valid email address.")
+                    : new ValidationResult(false, clean, "Email domain '" + domain + "' cannot receive emails.");
+        }
+
+        // Fast DNS MX / A record verification with caching
         try {
             Hashtable<String, String> env = new Hashtable<>();
             env.put("java.naming.factory.initial", "com.sun.jndi.dns.DnsContextFactory");
-            env.put("com.sun.jndi.dns.timeout.initial", "2000");
+            env.put("com.sun.jndi.dns.timeout.initial", "800");
             env.put("com.sun.jndi.dns.timeout.retries", "1");
 
             DirContext ctx = new InitialDirContext(env);
@@ -92,31 +117,34 @@ public class EmailService {
                     boolean onlyNullMx = true;
                     for (int i = 0; i < mx.size(); i++) {
                         String val = String.valueOf(mx.get(i)).trim();
-                        // RFC 7505 Null MX ("0 .") explicitly indicates domain accepts no email
                         if (!"0 .".equals(val) && !"0.".equals(val)) {
                             onlyNullMx = false;
                             break;
                         }
                     }
                     if (onlyNullMx) {
+                        dnsCache.put(domain, false);
                         return new ValidationResult(false, clean,
                                 "Domain '" + domain + "' does not accept emails.");
                     }
+                    dnsCache.put(domain, true);
                     return new ValidationResult(true, clean, "Valid email address.");
                 }
 
-                // Fallback: RFC allows domains with an A record and no MX record
                 Attributes aAttrs = ctx.getAttributes(domain, new String[]{"A"});
                 Attribute a = aAttrs.get("A");
                 if (a != null && a.size() > 0) {
+                    dnsCache.put(domain, true);
                     return new ValidationResult(true, clean, "Valid email address.");
                 }
+                dnsCache.put(domain, false);
                 return new ValidationResult(false, clean,
                         "Email domain '" + domain + "' cannot receive emails.");
             } finally {
                 ctx.close();
             }
         } catch (NameNotFoundException e) {
+            dnsCache.put(domain, false);
             return new ValidationResult(false, clean,
                     "Email domain '" + domain + "' does not exist.");
         } catch (CommunicationException e) {
@@ -128,52 +156,39 @@ public class EmailService {
         }
     }
 
-    public void sendOtpEmail(String toEmail, String otp) {
+    public void sendOtpEmail(String toEmail, String otp, String purposeLabel) {
+        String subject = "Smart Recipe Planner - " + purposeLabel;
+        String body = "Your verification code is: " + otp + "\n\nThis code is valid for 10 minutes. If you did not request this, you can safely ignore this email.";
+
         if (!isConfigured()) {
-            logger.warn("SMTP credentials not configured. Development mode: OTP for {} is: {}", toEmail, otp);
+            logger.warn("SMTP credentials not configured (MAIL_USERNAME / MAIL_PASSWORD missing). Localhost Dev OTP [{}] for {}: {}", purposeLabel, toEmail, otp);
             System.out.println("=================================================================");
-            System.out.println(">> SMART RECIPE PLANNER (DEV MODE) OTP for [" + toEmail + "]: " + otp);
+            System.out.println(">> LOCALHOST DEV OTP [" + purposeLabel + "] for [" + toEmail + "]: " + otp);
+            System.out.println(">> To send real emails, set MAIL_USERNAME and MAIL_PASSWORD (Gmail App Password).");
             System.out.println("=================================================================");
             return;
         }
 
-        try {
-            SimpleMailMessage message = new SimpleMailMessage();
-            message.setTo(toEmail);
-            message.setFrom(mailUsername);
-            message.setSubject("Smart Recipe Planner - Email Verification OTP");
-            message.setText("Your OTP for email verification is: " + otp + "\n\nThis OTP is valid for 10 minutes.");
-            mailSender.send(message);
-            logger.info("OTP verification email sent successfully to: {}", toEmail);
-        } catch (Exception e) {
-            logger.error("Failed to send email via SMTP to {}: {}", toEmail, e.getMessage());
-            System.out.println(">> SMTP SEND FAILED. DEV OTP for [" + toEmail + "]: " + otp);
-            throw e;
-        }
+        mailExecutor.submit(() -> {
+            try {
+                SimpleMailMessage message = new SimpleMailMessage();
+                message.setTo(toEmail);
+                message.setFrom(mailUsername.trim());
+                message.setSubject(subject);
+                message.setText(body);
+                mailSender.send(message);
+                logger.info("Verification email [{}] dispatched to: {}", purposeLabel, toEmail);
+            } catch (Exception e) {
+                logger.error("Failed async SMTP send [{}] to {} (check Gmail App Password): {}", purposeLabel, toEmail, e.getMessage());
+            }
+        });
+    }
+
+    public void sendOtpEmail(String toEmail, String otp) {
+        sendOtpEmail(toEmail, otp, "Email Verification OTP");
     }
 
     public void sendPasswordResetOtpEmail(String toEmail, String username, String otp) {
-        if (!isConfigured()) {
-            logger.warn("SMTP credentials not configured. Development mode: Password reset OTP for {} ({}) is: {}", username, toEmail, otp);
-            System.out.println("=================================================================");
-            System.out.println(">> SMART RECIPE PLANNER PASSWORD RESET OTP for [" + toEmail + "] (" + username + "): " + otp);
-            System.out.println("=================================================================");
-            return;
-        }
-
-        try {
-            SimpleMailMessage message = new SimpleMailMessage();
-            message.setTo(toEmail);
-            message.setFrom(mailUsername);
-            message.setSubject("Smart Recipe Planner - Password Reset OTP");
-            message.setText("Hi " + username + ",\n\nYour password reset OTP is: " + otp
-                    + "\n\nThis code is valid for 10 minutes. If you did not request this, you can safely ignore this email.");
-            mailSender.send(message);
-            logger.info("Password reset OTP email sent successfully to: {}", toEmail);
-        } catch (Exception e) {
-            logger.error("Failed to send password reset email via SMTP to {}: {}", toEmail, e.getMessage());
-            System.out.println(">> SMTP SEND FAILED. DEV RESET OTP for [" + toEmail + "]: " + otp);
-            throw e;
-        }
+        sendOtpEmail(toEmail, otp, "Password Reset OTP");
     }
 }

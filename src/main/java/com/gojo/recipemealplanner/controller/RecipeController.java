@@ -32,22 +32,43 @@ public class RecipeController {
     @Autowired
     private CurrentUserService currentUserService;
 
+    private volatile List<Recipe> cachedStarterRecipes;
+
+    private List<Recipe> getStarterRecipesCached() {
+        List<Recipe> cached = cachedStarterRecipes;
+        if (cached == null || cached.isEmpty()) {
+            List<Recipe> loaded = List.copyOf(recipeRepository.findByUserIdIsNull());
+            if (!loaded.isEmpty()) {
+                cachedStarterRecipes = loaded;
+            }
+            return loaded;
+        }
+        return cached;
+    }
+
     // 1. Fetch starter recipes plus the signed-in user's own custom recipes
     @GetMapping
+    @Transactional(readOnly = true)
     public List<Recipe> getAllRecipes(HttpServletRequest request) {
-        List<Recipe> visibleRecipes = new ArrayList<>();
+        List<Recipe> starters = getStarterRecipesCached();
         Optional<User> currentUser = currentUserService.getCurrentUser(request);
-        if (currentUser.isPresent()) {
-            List<Recipe> userRecipes = new ArrayList<>(recipeRepository.findByUser(currentUser.get()));
-            Collections.reverse(userRecipes);
-            visibleRecipes.addAll(userRecipes);
+        if (currentUser.isEmpty()) {
+            return starters;
         }
-        visibleRecipes.addAll(recipeRepository.findByUserIdIsNull());
+        List<Recipe> userRecipes = new ArrayList<>(recipeRepository.findByUser(currentUser.get()));
+        if (userRecipes.isEmpty()) {
+            return starters;
+        }
+        Collections.reverse(userRecipes);
+        List<Recipe> visibleRecipes = new ArrayList<>(userRecipes.size() + starters.size());
+        visibleRecipes.addAll(userRecipes);
+        visibleRecipes.addAll(starters);
         return visibleRecipes;
     }
 
     // 2. Fetch single recipe by ID (starter recipe or owned by current user)
     @GetMapping("/{id}")
+    @Transactional(readOnly = true)
     public ResponseEntity<?> getRecipeById(@PathVariable("id") Long id, HttpServletRequest request) {
         Optional<Recipe> recipeOpt = recipeRepository.findById(id);
         if (recipeOpt.isEmpty()) {
