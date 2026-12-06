@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/api/auth/(.*)", "destination": "/api/auth?route=$1" },
+    { "source": "/api/recipes/(.*)", "destination": "/api/recipes?route=$1" },
+    { "source": "/api/plans/(.*)", "destination": "/api/plans?route=$1" }
+  ],
+  "headers": [
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store" }
+      ]
+    }
+  ]
+}
