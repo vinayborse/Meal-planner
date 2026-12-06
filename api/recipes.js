@@ -1,7 +1,7 @@
 import { query } from '../lib/db.js';
 import { getCurrentUser } from '../lib/auth.js';
-import { getStarterById, getStarterRecipes } from '../lib/starters.js';
-import { getSubRoute, readJsonBody, sendJson } from '../lib/http.js';
+import { getStarterById, getStarterRecipes, getStarterRecipesEtag, getStarterRecipesJson } from '../lib/starters.js';
+import { getParsedUrl, getSubRoute, readJsonBody, sendJson } from '../lib/http.js';
 
 function mapRecipeRow(row) {
   return {
@@ -35,13 +35,37 @@ export default async function handler(req, res) {
       return;
     }
 
-    // GET /api/recipes
+    // GET /api/recipes (supports ?scope=custom to return only user-created recipes for light client merge)
     if (method === 'GET' && !route) {
-      const starters = getStarterRecipes();
+      const url = getParsedUrl(req);
+      const scope = url.searchParams.get('scope');
       const user = await getCurrentUser(req);
-      if (!user) {
-        return sendJson(res, 200, starters);
+
+      if (scope === 'custom') {
+        if (!user) return sendJson(res, 200, []);
+        const { rows } = await query(
+          'SELECT * FROM recipes WHERE user_id = $1 ORDER BY id DESC',
+          [user.id]
+        );
+        return sendJson(res, 200, rows.map(mapRecipeRow));
       }
+
+      if (!user) {
+        const etag = getStarterRecipesEtag();
+        res.setHeader('ETag', etag);
+        res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=86400, stale-while-revalidate=604800');
+        if (req.headers?.['if-none-match'] === etag) {
+          res.statusCode = 304;
+          res.end();
+          return;
+        }
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(getStarterRecipesJson());
+        return;
+      }
+
+      const starters = getStarterRecipes();
       const { rows } = await query(
         'SELECT * FROM recipes WHERE user_id = $1 ORDER BY id DESC',
         [user.id]
@@ -115,7 +139,7 @@ export default async function handler(req, res) {
       return sendJson(res, 201, mapRecipeRow(rows[0]));
     }
 
-    // POST /api/recipes/bulk
+    // POST /api/recipes/bulk (single multi-row INSERT)
     if (method === 'POST' && route === 'bulk') {
       const user = await getCurrentUser(req);
       if (!user) {
@@ -125,40 +149,47 @@ export default async function handler(req, res) {
       if (!Array.isArray(list)) {
         return sendJson(res, 400, { message: 'Expected a JSON array of recipes.' });
       }
-      const inserted = [];
-      for (const r of list) {
-        if (!r?.name || !r?.ingredients || !r?.instructions) continue;
-        const prepTime = Number(r.prepTime) > 0 ? Number(r.prepTime) : 15;
-        const calories = Number(r.calories) >= 0 ? Number(r.calories) : 0;
-        const servings = Number(r.servings) > 0 ? Number(r.servings) : 2;
-        const { rows } = await query(
-          `INSERT INTO recipes (
-            name, name_hindi, diet_pref, cuisine, prep_time, meal_type,
-            calories, servings, macros, image_url, ingredients, ingredients_hindi,
-            instructions, instructions_hindi, user_id
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
-          RETURNING *`,
-          [
-            String(r.name).trim(),
-            r.nameHindi || null,
-            r.dietPref || 'Veg',
-            r.cuisine || 'Classic',
-            prepTime,
-            r.mealType || 'Dinner',
-            calories,
-            servings,
-            r.macros || 'N/A',
-            r.imageUrl || null,
-            String(r.ingredients).trim(),
-            r.ingredientsHindi || null,
-            String(r.instructions).trim(),
-            r.instructionsHindi || null,
-            user.id
-          ]
-        );
-        inserted.push(mapRecipeRow(rows[0]));
+      const validRows = list.filter((r) => r?.name && r?.ingredients && r?.instructions);
+      if (validRows.length === 0) {
+        return sendJson(res, 201, []);
       }
-      return sendJson(res, 201, inserted);
+
+      const values = [];
+      const placeholders = [];
+      let p = 1;
+      for (const r of validRows) {
+        placeholders.push(
+          `($${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++},$${p++})`
+        );
+        values.push(
+          String(r.name).trim(),
+          r.nameHindi || null,
+          r.dietPref || 'Veg',
+          r.cuisine || 'Classic',
+          Number(r.prepTime) > 0 ? Number(r.prepTime) : 15,
+          r.mealType || 'Dinner',
+          Number(r.calories) >= 0 ? Number(r.calories) : 0,
+          Number(r.servings) > 0 ? Number(r.servings) : 2,
+          r.macros || 'N/A',
+          r.imageUrl || null,
+          String(r.ingredients).trim(),
+          r.ingredientsHindi || null,
+          String(r.instructions).trim(),
+          r.instructionsHindi || null,
+          user.id
+        );
+      }
+
+      const { rows } = await query(
+        `INSERT INTO recipes (
+          name, name_hindi, diet_pref, cuisine, prep_time, meal_type,
+          calories, servings, macros, image_url, ingredients, ingredients_hindi,
+          instructions, instructions_hindi, user_id
+        ) VALUES ${placeholders.join(',')}
+        RETURNING *`,
+        values
+      );
+      return sendJson(res, 201, rows.map(mapRecipeRow));
     }
 
     // DELETE /api/recipes/:id

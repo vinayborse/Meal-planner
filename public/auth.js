@@ -91,7 +91,7 @@ function showDevOtpBanner(bannerId, data) {
     const banner = document.getElementById(bannerId);
     if (!banner) return;
     if (data && data.devMode && data.devOtp) {
-        banner.innerHTML = `Localhost Dev Mode (no SMTP configured — use code): <strong style="letter-spacing:0.14em;">${escapeHtml(data.devOtp)}</strong>`;
+        banner.innerHTML = `Email SMTP not configured — use verification code: <strong style="letter-spacing:0.14em;">${escapeHtml(data.devOtp)}</strong>`;
         banner.classList.remove('hidden');
     } else {
         banner.innerHTML = '';
@@ -101,6 +101,9 @@ function showDevOtpBanner(bannerId, data) {
 
 function openSignupOtpStep(email, data, messageText, msgType = 'info') {
     pendingSignupEmail = email || '';
+    try {
+        if (pendingSignupEmail) sessionStorage.setItem('srp_pending_signup_email', pendingSignupEmail);
+    } catch (_) {}
     const targetEl = document.getElementById('verifyTargetEmail');
     if (targetEl) targetEl.textContent = pendingSignupEmail;
     const otpInput = document.getElementById('signupOtpInput');
@@ -124,6 +127,7 @@ function switchTab(tab) {
     [loginForm, regForm, signupOtpForm, forgotForm].forEach(f => f && f.classList.add('hidden'));
 
     if (tab === 'login') {
+        try { sessionStorage.removeItem('srp_pending_signup_email'); } catch (_) {}
         if (tabsWrapper) tabsWrapper.classList.remove('hidden');
         if (loginForm) loginForm.classList.remove('hidden');
         if (tabs[0]) tabs[0].classList.add('active');
@@ -269,8 +273,10 @@ async function handleRegister(e) {
 
 async function handleVerifySignupOtp(e) {
     e.preventDefault();
-    const otp = document.getElementById('signupOtpInput').value.trim();
-    if (!pendingSignupEmail || !otp || otp.length !== 6) {
+    const targetEmail = pendingSignupEmail || sessionStorage.getItem('srp_pending_signup_email') || '';
+    const otpEl = document.getElementById('signupOtpInput');
+    const otp = (otpEl ? otpEl.value : '').replace(/\D/g, '');
+    if (!targetEmail || otp.length !== 6) {
         setAuthMessage("Enter the 6-digit verification code sent to your email.", "error");
         return;
     }
@@ -281,11 +287,12 @@ async function handleVerifySignupOtp(e) {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
-            body: JSON.stringify({ email: pendingSignupEmail, otp })
+            body: JSON.stringify({ email: targetEmail, otp })
         });
         const data = await res.json();
 
         if (res.ok) {
+            try { sessionStorage.removeItem('srp_pending_signup_email'); } catch (_) {}
             setAuthMessage(data.message || "Email verified! Opening planner...", "success");
             window.location.href = "index.html";
         } else {
@@ -297,7 +304,8 @@ async function handleVerifySignupOtp(e) {
 }
 
 async function handleResendSignupOtp() {
-    if (!pendingSignupEmail) return;
+    const targetEmail = pendingSignupEmail || sessionStorage.getItem('srp_pending_signup_email') || '';
+    if (!targetEmail) return;
     const btn = document.getElementById('resendSignupOtpBtn');
     if (btn) btn.disabled = true;
 
@@ -307,7 +315,7 @@ async function handleResendSignupOtp() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
-            body: JSON.stringify({ email: pendingSignupEmail })
+            body: JSON.stringify({ email: targetEmail })
         });
         const data = await res.json();
         if (res.ok) {
@@ -374,7 +382,7 @@ async function handleForgotPasswordStep(e) {
             if (btn) btn.disabled = false;
         }
     } else {
-        const otp = document.getElementById('forgotOtpInput').value.trim();
+        const otp = document.getElementById('forgotOtpInput').value.replace(/\D/g, '');
         const newPassword = document.getElementById('forgotNewPwd').value;
         if (!otp || otp.length !== 6) {
             setAuthMessage("Enter the 6-digit reset code.", "error");

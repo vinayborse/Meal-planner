@@ -72,6 +72,36 @@ function hideLoadingScreen() {
 // INITIALIZATION
 // =============================================================================
 
+const STARTERS_CACHE_KEY = 'srp_starters_v1';
+let starterRecipesCache = null;
+
+async function getStarterRecipesFast() {
+    if (starterRecipesCache) return starterRecipesCache;
+    try {
+        const cached = sessionStorage.getItem(STARTERS_CACHE_KEY);
+        if (cached) {
+            const parsed = JSON.parse(cached);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+                starterRecipesCache = parsed;
+                return starterRecipesCache;
+            }
+        }
+    } catch (_) {}
+
+    const res = await fetch('/starters.json', { cache: 'force-cache' });
+    if (res.ok) {
+        starterRecipesCache = await res.json();
+        try {
+            sessionStorage.setItem(STARTERS_CACHE_KEY, JSON.stringify(starterRecipesCache));
+        } catch (_) {}
+        return starterRecipesCache;
+    }
+
+    const fallbackRes = await fetch(RECIPES_API, { credentials: 'include' });
+    starterRecipesCache = fallbackRes.ok ? await fallbackRes.json() : [];
+    return starterRecipesCache;
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
     const textEl = document.getElementById("appLoaderText");
     if (textEl && globalAppLang === 'hi') {
@@ -83,10 +113,29 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     try {
         setAppLanguage(globalAppLang);
-        await Promise.all([initAuthStatus(), fetchRecipes(), fetchPlans()]);
+        updateFavCountUI();
+        const [, starters] = await Promise.all([initAuthStatus(), getStarterRecipesFast()]);
+        recipes = prepareRecipeIndex(starters);
+        filterRecipes();
+        populatePlanSelect();
+        hideLoadingScreen();
+
+        if (currentUser) {
+            await Promise.all([fetchRecipes(), fetchPlans()]);
+        } else {
+            weeklyPlans = [];
+            renderPlanner();
+        }
     } finally {
         clearTimeout(safetyTimer);
         hideLoadingScreen();
+    }
+
+    const scrollBtn = document.getElementById("scrollTopBtn");
+    if (scrollBtn) {
+        window.addEventListener("scroll", () => {
+            scrollBtn.classList.toggle("visible", window.scrollY > 520);
+        }, { passive: true });
     }
 
     // Support pressing Enter key in ingredient finder
@@ -364,7 +413,7 @@ async function handleRequestEmailChange(e) {
             if (devHint) {
                 if (data.devMode && data.devOtp) {
                     devHint.style.display = 'block';
-                    devHint.innerHTML = `Localhost Dev Mode (no SMTP configured — use code): <strong style="letter-spacing:0.14em;">${escapeHtml(data.devOtp)}</strong>`;
+                    devHint.innerHTML = `Email SMTP not configured — use verification code: <strong style="letter-spacing:0.14em;">${escapeHtml(data.devOtp)}</strong>`;
                 } else {
                     devHint.style.display = 'none';
                 }
@@ -388,9 +437,9 @@ async function handleVerifyEmailChange() {
     const otpBox = document.getElementById('accEmailOtpBox');
     const emDisplayEl = document.getElementById('accEmailDisplay');
     const emVerifiedEl = document.getElementById('accEmailVerifiedPill');
-    const otp = otpInput ? otpInput.value.trim() : '';
+    const otp = (otpInput ? otpInput.value : '').replace(/\D/g, '');
 
-    if (!otp || otp.length !== 6) {
+    if (otp.length !== 6) {
         if (msgEl) { msgEl.textContent = 'Enter the 6-digit verification code.'; msgEl.className = 'acc-msg acc-msg-error'; }
         return;
     }
@@ -594,23 +643,36 @@ function switchTab(tab, event) {
 
 async function fetchRecipes() {
     try {
-        const response = await fetch(RECIPES_API, { credentials: 'include' });
+        const starters = await getStarterRecipesFast();
+        if (!currentUser) {
+            recipes = prepareRecipeIndex(starters);
+            filterRecipes();
+            populatePlanSelect();
+            return;
+        }
+        const response = await fetch(`${RECIPES_API}?scope=custom`, { credentials: 'include' });
         if (response.ok) {
-            recipes = await response.json();
+            const custom = await response.json();
+            recipes = prepareRecipeIndex([...custom, ...starters]);
             filterRecipes();
             populatePlanSelect();
         } else {
-            console.error("Failed to fetch recipes, status:", response.status);
+            console.error("Failed to fetch custom recipes, status:", response.status);
         }
     } catch (error) {
         console.error("Error fetching recipes:", error);
     }
 }
 
+let lastPlanSelectSig = '';
 // Populate Planner Recipe selection dropdown independently from filter state
 function populatePlanSelect() {
     const selectPlan = document.getElementById("planRecipe");
     if (!selectPlan) return;
+
+    const sig = `${recipes.length}:${recipes[0]?.id || 0}`;
+    if (sig === lastPlanSelectSig) return;
+    lastPlanSelectSig = sig;
 
     const currentVal = selectPlan.value;
     const options = ['<option value="" disabled selected>Select Recipe for Schedule</option>'];
@@ -695,11 +757,128 @@ document.getElementById("recipeForm").addEventListener("submit", async function(
 
 const RECIPES_PAGE_SIZE = 24;
 const DEFAULT_RECIPE_IMAGE = "https://images.unsplash.com/photo-1495521821757-a1efb6729352?auto=format&fit=crop&w=600&q=80";
+const FAVORITES_STORAGE_KEY = 'srp_favorites_v1';
 let currentFilteredRecipes = [];
 let renderedRecipeCount = 0;
 let recipeLoadMoreObserver = null;
 let filterDebounceTimer = null;
 let activeMealFilter = 'All';
+let recipeByIdMap = new Map();
+let quickPlanRecipeId = null;
+let favoriteIds = new Set(JSON.parse(localStorage.getItem(FAVORITES_STORAGE_KEY) || '[]'));
+
+function prepareRecipeIndex(list) {
+    recipeByIdMap = new Map();
+    for (let i = 0; i < list.length; i++) {
+        const r = list[i];
+        if (!r._searchHaystack) {
+            r._searchHaystack = [r.name, r.nameHindi, r.cuisine, r.ingredients, r.ingredientsHindi]
+                .filter(Boolean)
+                .join(' ')
+                .toLowerCase();
+            r._mealLower = (r.mealType || '').toLowerCase();
+        }
+        recipeByIdMap.set(r.id, r);
+    }
+    return list;
+}
+
+function updateFavCountUI() {
+    const badge = document.getElementById('favCountBadge');
+    if (badge) badge.textContent = String(favoriteIds.size);
+}
+
+function toggleFavorite(recipeId, event) {
+    if (event) event.stopPropagation();
+    const id = Number(recipeId);
+    const wasFav = favoriteIds.has(id);
+    if (wasFav) {
+        favoriteIds.delete(id);
+    } else {
+        favoriteIds.add(id);
+    }
+    try {
+        localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(Array.from(favoriteIds)));
+    } catch (_) {}
+    updateFavCountUI();
+
+    const btn = document.querySelector(`#recipe-card-${id} .card-fav-btn`);
+    if (btn) {
+        btn.classList.toggle('is-fav', !wasFav);
+        btn.setAttribute('aria-pressed', String(!wasFav));
+        btn.title = !wasFav ? 'Remove from favorites' : 'Save to favorites';
+    }
+    if (activeMealFilter === 'Favorites') {
+        filterRecipes();
+    }
+    showToast(!wasFav ? 'Added to Favorites!' : 'Removed from Favorites.', !wasFav ? 'success' : 'info');
+}
+
+function pickRandomRecipe() {
+    const pool = currentFilteredRecipes.length > 0 ? currentFilteredRecipes : recipes;
+    if (!pool || pool.length === 0) {
+        showToast('No recipes available to pick from.', 'info');
+        return;
+    }
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    showToast(`Chef's Pick: ${picked.name}`, 'success');
+    openCookMode(picked.id);
+}
+
+function openQuickPlanModal(recipeId) {
+    if (!currentUser) {
+        showToast('Please sign in to schedule meals to your weekly plan.', 'error');
+        setTimeout(() => { window.location.href = 'login.html'; }, 1200);
+        return;
+    }
+    const r = recipeByIdMap.get(Number(recipeId)) || recipes.find(x => x.id === Number(recipeId));
+    if (!r) return;
+    quickPlanRecipeId = r.id;
+
+    const dialog = document.getElementById('quickPlanDialog');
+    const titleEl = document.getElementById('quickPlanRecipeName');
+    if (titleEl) titleEl.textContent = r.name;
+
+    const scheduledDays = new Set(weeklyPlans.filter(p => p.recipeId === r.id).map(p => p.day));
+    dialog?.querySelectorAll('.quick-day-btn').forEach(btn => {
+        btn.classList.toggle('already-planned', scheduledDays.has(btn.textContent.trim()));
+    });
+
+    if (dialog && !dialog.dataset.backdropWired) {
+        dialog.addEventListener('click', (e) => {
+            if (e.target === dialog) closeQuickPlanModal();
+        });
+        dialog.dataset.backdropWired = 'true';
+    }
+    dialog?.showModal();
+}
+
+function closeQuickPlanModal() {
+    quickPlanRecipeId = null;
+    document.getElementById('quickPlanDialog')?.close();
+}
+
+async function quickScheduleDay(day) {
+    if (!quickPlanRecipeId) return;
+    try {
+        const res = await fetch(PLANS_API, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ day, recipeId: quickPlanRecipeId })
+        });
+        if (res.ok) {
+            showToast(`Scheduled for ${day}!`, 'success');
+            closeQuickPlanModal();
+            await fetchPlans();
+        } else {
+            const data = await res.json();
+            showToast(data.message || 'Could not schedule recipe.', 'error');
+        }
+    } catch (_) {
+        showToast('Network error scheduling meal.', 'error');
+    }
+}
 
 function setMealFilter(mealType, btn) {
     activeMealFilter = mealType || 'All';
@@ -708,7 +887,7 @@ function setMealFilter(mealType, btn) {
     filterRecipes();
 }
 
-function buildRecipeCardHtml(r, isHi) {
+function buildRecipeCardHtml(r, isHi, idx = 99) {
     const recipeImg = (r.imageUrl && r.imageUrl.trim()) ? r.imageUrl.trim() : DEFAULT_RECIPE_IMAGE;
     const displayName = isHi ? (r.nameHindi || r.name) : r.name;
     const subName = isHi ? (r.nameHindi ? r.name : '') : (r.nameHindi || '');
@@ -732,6 +911,7 @@ function buildRecipeCardHtml(r, isHi) {
     const ingLabel = isHi ? 'सामग्री:' : 'Ingredients:';
     const startCookText = isHi ? 'पकाना शुरू करें' : 'Start Cooking';
     const deleteText = isHi ? 'हटाएं' : 'Delete';
+    const isFav = favoriteIds.has(r.id);
 
     const hasServings = (r.servings !== null && r.servings !== undefined && r.servings > 0);
     const servingsText = hasServings
@@ -741,10 +921,20 @@ function buildRecipeCardHtml(r, isHi) {
         ? `Enough for ${r.servings} ${r.servings === 1 ? 'person' : 'people'}`
         : 'Servings: N/A (Built-in recipe)';
 
+    const imgPriorityAttrs = idx < 4
+        ? 'fetchpriority="high" decoding="async"'
+        : 'loading="lazy" decoding="async"';
+
     return `
         <div class="recipe-card" id="recipe-card-${r.id}">
             <div class="recipe-card-media">
-                <img src="${escapeHtml(recipeImg)}" alt="${escapeHtml(displayName)}" class="recipe-card-img" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='${DEFAULT_RECIPE_IMAGE}';">
+                <img src="${escapeHtml(recipeImg)}" alt="${escapeHtml(displayName)}" class="recipe-card-img" ${imgPriorityAttrs} onerror="this.onerror=null; this.src='${DEFAULT_RECIPE_IMAGE}';">
+                <div class="recipe-card-media-top">
+                    <span class="media-time-chip"><span class="material-symbols-outlined" aria-hidden="true">schedule</span> ${r.prepTime || 0}m</span>
+                    <button type="button" class="card-fav-btn ${isFav ? 'is-fav' : ''}" aria-pressed="${isFav}" title="${isFav ? 'Remove from favorites' : 'Save to favorites'}" aria-label="Favorite ${escapeHtml(displayName)}" onclick="toggleFavorite(${r.id}, event)">
+                        <span class="material-symbols-outlined" aria-hidden="true">favorite</span>
+                    </button>
+                </div>
                 <div class="recipe-card-media-overlay">
                     <span class="cuisine-tag"><span class="material-symbols-outlined" aria-hidden="true">restaurant</span> ${escapeHtml(r.cuisine || 'Classic')}</span>
                     <span class="meal-tag">${escapeHtml(mealLabel)}</span>
@@ -756,7 +946,6 @@ function buildRecipeCardHtml(r, isHi) {
                 <div class="badges-row">
                     <span class="badge badge-diet">${escapeHtml(dietLabel)}</span>
                     <span class="badge badge-servings" title="${servingsTitle}"><span class="material-symbols-outlined" aria-hidden="true">group</span> ${servingsText}</span>
-                    <span class="badge badge-time"><span class="material-symbols-outlined" aria-hidden="true">schedule</span> ${r.prepTime || 0} min</span>
                     <span class="badge badge-cal"><span class="material-symbols-outlined" aria-hidden="true">local_fire_department</span> ${r.calories || 0} kcal</span>
                     ${r.isCustom
                         ? `<span class="badge badge-custom" title="Stored privately in your account"><span class="material-symbols-outlined" aria-hidden="true">lock</span> My Recipe</span>`
@@ -772,6 +961,9 @@ function buildRecipeCardHtml(r, isHi) {
                 <div class="recipe-actions">
                     <button type="button" class="btn-submit btn-primary" onclick="openCookMode(${r.id})">
                         <span class="material-symbols-outlined" aria-hidden="true">skillet</span> <span>${startCookText}</span>
+                    </button>
+                    <button type="button" class="btn-submit btn-secondary btn-sm" aria-label="Schedule ${escapeHtml(displayName)} to Weekly Plan" title="Add to Weekly Plan" onclick="openQuickPlanModal(${r.id})">
+                        <span class="material-symbols-outlined" aria-hidden="true">calendar_add_on</span>
                     </button>
                     <button type="button" class="btn-submit btn-secondary btn-sm" aria-label="View Recipe Details for ${escapeHtml(displayName)}" title="Highlight Recipe" onclick="navigateToRecipe(${r.id})">
                         <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
@@ -879,7 +1071,7 @@ function renderRecipes(list = recipes) {
     const initialCount = Math.min(RECIPES_PAGE_SIZE, currentFilteredRecipes.length);
     const chunks = [];
     for (let i = 0; i < initialCount; i++) {
-        chunks.push(buildRecipeCardHtml(currentFilteredRecipes[i], isHi));
+        chunks.push(buildRecipeCardHtml(currentFilteredRecipes[i], isHi, i));
     }
     grid.innerHTML = chunks.join('');
     renderedRecipeCount = initialCount;
@@ -939,17 +1131,15 @@ function filterRecipes() {
     const diet = dietSelect ? dietSelect.value : 'All';
     const scope = scopeSelect ? scopeSelect.value : 'all';
 
+    const mealLower = activeMealFilter.toLowerCase();
     const filtered = recipes.filter(r => {
         if (diet !== "All" && r.dietPref !== diet) return false;
-        if (activeMealFilter !== "All" && (!r.mealType || r.mealType.toLowerCase() !== activeMealFilter.toLowerCase())) return false;
+        if (activeMealFilter === "Favorites" && !favoriteIds.has(r.id)) return false;
+        if (activeMealFilter !== "All" && activeMealFilter !== "Favorites" && r._mealLower !== mealLower) return false;
         if (scope === "mine" && !r.isCustom) return false;
         if (scope === "builtin" && r.isCustom) return false;
         if (!query) return true;
-        return (r.name && r.name.toLowerCase().includes(query))
-            || (r.nameHindi && r.nameHindi.toLowerCase().includes(query))
-            || (r.cuisine && r.cuisine.toLowerCase().includes(query))
-            || (r.ingredients && r.ingredients.toLowerCase().includes(query))
-            || (r.ingredientsHindi && r.ingredientsHindi.toLowerCase().includes(query));
+        return r._searchHaystack.includes(query);
     });
 
     renderRecipes(filtered);
@@ -1613,7 +1803,7 @@ function generateShoppingList() {
     const recipeMap = {};
 
     weeklyPlans.forEach(plan => {
-        const recipe = recipes.find(r => r.id === plan.recipeId);
+        const recipe = recipeByIdMap.get(plan.recipeId) || recipes.find(r => r.id === plan.recipeId);
         if (recipe && recipe.ingredients) {
             if (!recipeMap[recipe.name]) {
                 recipeMap[recipe.name] = new Set();

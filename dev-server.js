@@ -55,11 +55,23 @@ function serveStatic(req, res, pathname) {
 
   const ext = path.extname(fullPath).toLowerCase();
   const mime = MIME_TYPES[ext] || 'application/octet-stream';
-  const raw = fs.readFileSync(fullPath);
+  const stat = fs.statSync(fullPath);
+  const etag = `W/"${stat.size}-${Math.floor(stat.mtimeMs)}"`;
 
   res.setHeader('Content-Type', mime);
-  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.setHeader('ETag', etag);
+  res.setHeader(
+    'Cache-Control',
+    pathname === '/starters.json' ? 'public, max-age=86400' : 'public, max-age=300'
+  );
 
+  if (req.headers['if-none-match'] === etag) {
+    res.statusCode = 304;
+    res.end();
+    return;
+  }
+
+  const raw = fs.readFileSync(fullPath);
   const acceptsGzip = String(req.headers['accept-encoding'] || '').includes('gzip');
   if (acceptsGzip && raw.length >= 1024) {
     res.setHeader('Content-Encoding', 'gzip');

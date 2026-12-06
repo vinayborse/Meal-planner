@@ -1,3 +1,4 @@
+
 import { query } from '../lib/db.js';
 import {
   clearSessionCookie,
@@ -129,21 +130,22 @@ export default async function handler(req, res) {
       }
 
       const otp = generateOtpCode();
-      const hashed = hashPassword(password);
+      const otpNow = new Date();
+      const hashed = await hashPassword(password);
 
       if (existingByEmail) {
         await query(
           `UPDATE users
            SET username = $1, email = $2, pending_email = NULL, password = $3,
-               verified = FALSE, enabled = TRUE, otp = $4, otp_generated_at = NOW()
-           WHERE id = $5`,
-          [username, cleanEmail, hashed, otp, existingByEmail.id]
+               verified = FALSE, enabled = TRUE, otp = $4, otp_generated_at = $5
+           WHERE id = $6`,
+          [username, cleanEmail, hashed, otp, otpNow, existingByEmail.id]
         );
       } else {
         await query(
           `INSERT INTO users (username, email, password, role, verified, enabled, otp, otp_generated_at)
-           VALUES ($1, $2, $3, 'ROLE_USER', FALSE, TRUE, $4, NOW())`,
-          [username, cleanEmail, hashed, otp]
+           VALUES ($1, $2, $3, 'ROLE_USER', FALSE, TRUE, $4, $5)`,
+          [username, cleanEmail, hashed, otp, otpNow]
         );
       }
 
@@ -216,7 +218,7 @@ export default async function handler(req, res) {
       }
 
       const otp = generateOtpCode();
-      await query('UPDATE users SET otp = $1, otp_generated_at = NOW() WHERE id = $2', [otp, user.id]);
+      await query('UPDATE users SET otp = $1, otp_generated_at = $2 WHERE id = $3', [otp, new Date(), user.id]);
       await sendOtpEmail(user.email, otp, 'Sign-Up Email Verification Code');
 
       return sendJson(res, 200, attachDevOtp({
@@ -242,13 +244,13 @@ export default async function handler(req, res) {
         [identifier]
       );
       const user = rows[0];
-      if (!user || !verifyPassword(password, user.password)) {
+      if (!user || !(await verifyPassword(password, user.password))) {
         return sendJson(res, 400, { message: 'Invalid email/username or password!' });
       }
 
       if (!user.verified && user.email) {
         const otp = generateOtpCode();
-        await query('UPDATE users SET otp = $1, otp_generated_at = NOW() WHERE id = $2', [otp, user.id]);
+        await query('UPDATE users SET otp = $1, otp_generated_at = $2 WHERE id = $3', [otp, new Date(), user.id]);
         await sendOtpEmail(user.email, otp, 'Sign-Up Email Verification Code');
 
         return sendJson(res, 403, attachDevOtp({
@@ -283,13 +285,13 @@ export default async function handler(req, res) {
       }
       const { rows } = await query('SELECT password FROM users WHERE id = $1 LIMIT 1', [current.id]);
       const stored = rows[0];
-      if (!stored || !verifyPassword(currentPassword, stored.password)) {
+      if (!stored || !(await verifyPassword(currentPassword, stored.password))) {
         return sendJson(res, 400, { message: 'Current password is incorrect.' });
       }
-      if (verifyPassword(newPassword, stored.password)) {
+      if (await verifyPassword(newPassword, stored.password)) {
         return sendJson(res, 400, { message: 'New password must be different from your current password.' });
       }
-      await query('UPDATE users SET password = $1 WHERE id = $2', [hashPassword(newPassword), current.id]);
+      await query('UPDATE users SET password = $1 WHERE id = $2', [await hashPassword(newPassword), current.id]);
       return sendJson(res, 200, { message: 'Password changed successfully.' });
     }
 
@@ -338,8 +340,8 @@ export default async function handler(req, res) {
 
       const otp = generateOtpCode();
       await query(
-        'UPDATE users SET pending_email = $1, otp = $2, otp_generated_at = NOW() WHERE id = $3',
-        [newEmail, otp, current.id]
+        'UPDATE users SET pending_email = $1, otp = $2, otp_generated_at = $3 WHERE id = $4',
+        [newEmail, otp, new Date(), current.id]
       );
       await sendOtpEmail(newEmail, otp, 'Confirm New Email Address');
 
@@ -407,7 +409,7 @@ export default async function handler(req, res) {
       }
 
       const otp = generateOtpCode();
-      await query('UPDATE users SET otp = $1, otp_generated_at = NOW() WHERE id = $2', [otp, user.id]);
+      await query('UPDATE users SET otp = $1, otp_generated_at = $2 WHERE id = $3', [otp, new Date(), user.id]);
       await sendOtpEmail(user.email, otp, 'Password Reset OTP');
 
       return sendJson(res, 200, attachDevOtp({
@@ -440,7 +442,7 @@ export default async function handler(req, res) {
         `UPDATE users
          SET password = $1, verified = TRUE, otp = NULL, otp_generated_at = NULL, token_version = token_version + 1
          WHERE id = $2`,
-        [hashPassword(newPassword), user.id]
+        [await hashPassword(newPassword), user.id]
       );
       return sendJson(res, 200, { message: 'Password reset successful! You can now sign in.' });
     }
@@ -456,7 +458,7 @@ export default async function handler(req, res) {
         return sendJson(res, 400, { message: 'Password confirmation is required to delete your account.' });
       }
       const { rows } = await query('SELECT password FROM users WHERE id = $1 LIMIT 1', [current.id]);
-      if (!rows[0] || !verifyPassword(password, rows[0].password)) {
+      if (!rows[0] || !(await verifyPassword(password, rows[0].password))) {
         return sendJson(res, 400, { message: 'Incorrect password. Account was not deleted.' });
       }
 

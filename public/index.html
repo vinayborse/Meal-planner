@@ -8,8 +8,9 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://images.unsplash.com" crossorigin>
     <link rel="dns-prefetch" href="https://images.unsplash.com">
+    <link rel="preload" href="/starters.json" as="fetch" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
-    <link rel="stylesheet" href="style.css?v=20261206d">
+    <link rel="stylesheet" href="style.css?v=20261206g">
 </head>
 <body>
 
@@ -157,6 +158,10 @@
                     </div>
                 </div>
                 <div class="toolbar-drawer-btns">
+                    <button type="button" class="btn-submit btn-secondary btn-sm" onclick="pickRandomRecipe()" title="Pick a random dish for me">
+                        <span class="material-symbols-outlined" aria-hidden="true">casino</span>
+                        <span>Surprise Me</span>
+                    </button>
                     <button type="button" id="togglePantryBtn" class="btn-submit btn-secondary btn-sm" onclick="toggleWorkspacePanel('pantryMatcherPanel', 'findIngredientsInput')">
                         <span class="material-symbols-outlined" aria-hidden="true">kitchen</span>
                         <span>Pantry Match</span>
@@ -173,6 +178,10 @@
                 <button type="button" class="meal-pill" onclick="setMealFilter('Breakfast', this)">Breakfast</button>
                 <button type="button" class="meal-pill" onclick="setMealFilter('Lunch', this)">Lunch</button>
                 <button type="button" class="meal-pill" onclick="setMealFilter('Dinner', this)">Dinner</button>
+                <button type="button" id="favoritesFilterBtn" class="meal-pill meal-pill-fav" onclick="setMealFilter('Favorites', this)">
+                    <span class="material-symbols-outlined" style="font-size:0.9rem; vertical-align:middle;" aria-hidden="true">favorite</span>
+                    <span>Favorites (<span id="favCountBadge">0</span>)</span>
+                </button>
             </div>
         </div>
 
@@ -464,7 +473,7 @@
           <div class="account-inline-row">
             <div class="input-with-icon" style="flex:1; min-width:160px;">
               <span class="material-symbols-outlined input-leading-icon" aria-hidden="true">pin</span>
-              <input type="text" id="accEmailOtpInput" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="Enter 6-digit OTP">
+              <input type="text" id="accEmailOtpInput" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="Enter 6-digit OTP" oninput="this.value=this.value.replace(/\D/g,'').slice(0,6)">
             </div>
             <button type="button" onclick="handleVerifyEmailChange()" class="btn-submit btn-success btn-sm" style="white-space:nowrap;">
               <span class="material-symbols-outlined" aria-hidden="true">verified</span>
@@ -557,6 +566,33 @@
   </div>
 </dialog>
 
-<script src="script.js?v=20261206d"></script>
+<!-- QUICK PLAN DAY PICKER DIALOG -->
+<dialog id="quickPlanDialog" class="quick-plan-dialog" aria-labelledby="quickPlanTitle">
+  <div class="quick-plan-shell">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+      <h3 id="quickPlanTitle" style="margin:0; font-family:var(--font-display); font-size:1.15rem; color:var(--text-primary);">Add to Weekly Plan</h3>
+      <button type="button" class="modal-close-btn" onclick="closeQuickPlanModal()" aria-label="Close quick plan picker">
+        <span class="material-symbols-outlined" aria-hidden="true">close</span>
+      </button>
+    </div>
+    <p id="quickPlanRecipeName" style="font-size:0.86rem; font-weight:700; color:var(--btn-primary-bg); margin-bottom:14px;"></p>
+    <div id="quickPlanDaysGrid" class="quick-plan-days-grid">
+      <button type="button" class="quick-day-btn" onclick="quickScheduleDay('Monday')">Monday</button>
+      <button type="button" class="quick-day-btn" onclick="quickScheduleDay('Tuesday')">Tuesday</button>
+      <button type="button" class="quick-day-btn" onclick="quickScheduleDay('Wednesday')">Wednesday</button>
+      <button type="button" class="quick-day-btn" onclick="quickScheduleDay('Thursday')">Thursday</button>
+      <button type="button" class="quick-day-btn" onclick="quickScheduleDay('Friday')">Friday</button>
+      <button type="button" class="quick-day-btn" onclick="quickScheduleDay('Saturday')">Saturday</button>
+      <button type="button" class="quick-day-btn" onclick="quickScheduleDay('Sunday')">Sunday</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- BACK TO TOP FLOATING BUTTON -->
+<button type="button" id="scrollTopBtn" class="scroll-top-btn" onclick="window.scrollTo({top:0,behavior:'smooth'})" aria-label="Back to top" title="Back to top">
+  <span class="material-symbols-outlined" aria-hidden="true">arrow_upward</span>
+</button>
+
+<script src="script.js?v=20261206g"></script>
 </body>
 </html>

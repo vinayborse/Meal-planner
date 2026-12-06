@@ -873,6 +873,83 @@ input:focus, select:focus, textarea:focus {
     transform: scale(1.03);
 }
 
+.recipe-card-media-top {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    z-index: 3;
+    pointer-events: none;
+}
+
+.media-time-chip {
+    pointer-events: auto;
+    background: rgba(28, 25, 23, 0.78);
+    color: #FFFFFF;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    font-size: 0.72rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.media-time-chip .material-symbols-outlined {
+    font-size: 0.88rem;
+}
+
+.card-fav-btn {
+    pointer-events: auto;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    background: rgba(255, 255, 255, 0.92);
+    color: #57534E;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16);
+    transition: transform 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.card-fav-btn:hover {
+    transform: scale(1.08);
+    color: #DC2626;
+    background: #FFFFFF;
+}
+
+.card-fav-btn.is-fav {
+    color: #DC2626;
+    background: #FFF1F2;
+    border-color: #FDA4AF;
+}
+
+.card-fav-btn.is-fav .material-symbols-outlined {
+    font-variation-settings: 'FILL' 1, 'wght' 600;
+}
+
+.card-fav-btn .material-symbols-outlined {
+    font-size: 1.15rem;
+}
+
+.meal-pill-fav {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.meal-pill-fav.active {
+    background: #BE123C !important;
+    border-color: #BE123C !important;
+    color: #FFFFFF !important;
+}
+
 .recipe-card-media-overlay {
     position: absolute;
     bottom: 0;
@@ -1762,4 +1839,85 @@ footer {
     .toolbar-drawer-btns button {
         flex: 1;
     }
+}
+
+/* ==========================================================================
+   QUICK PLAN DAY PICKER DIALOG & BACK TO TOP
+   ========================================================================== */
+.quick-plan-dialog {
+    width: min(92%, 380px);
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--border-light);
+    border-radius: 20px;
+    background: #FFFFFF;
+    box-shadow: var(--shadow-modal);
+}
+
+.quick-plan-shell {
+    padding: 20px 22px 22px;
+}
+
+.quick-plan-days-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+}
+
+.quick-day-btn {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-subtle);
+    color: var(--text-primary);
+    font-family: var(--font-apple);
+    font-size: 0.86rem;
+    font-weight: 700;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.quick-day-btn:hover {
+    background: var(--btn-primary-bg);
+    border-color: var(--btn-primary-bg);
+    color: #FFFFFF;
+}
+
+.quick-day-btn.already-planned {
+    background: #ECFDF5;
+    border-color: #6EE7B7;
+    color: #047857;
+}
+
+.scroll-top-btn {
+    position: fixed;
+    bottom: 24px;
+    left: 24px;
+    z-index: 950;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid var(--border-strong);
+    background: #1C1917;
+    color: #FFFFFF;
+    box-shadow: 0 10px 24px rgba(28, 25, 23, 0.28);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0;
+    transform: translateY(12px);
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.15s ease;
+}
+
+.scroll-top-btn.visible {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+}
+
+.scroll-top-btn:hover {
+    background: var(--btn-primary-bg);
+    border-color: var(--btn-primary-bg);
 }

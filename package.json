@@ -5,11 +5,11 @@
   "type": "module",
   "description": "Smart Recipe & Meal Planner — Vercel Serverless Node.js + Postgres",
   "engines": {
-    "node": ">=20.0.0"
+    "node": "22.x"
   },
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js"
+    "start": "node dev-server.js",
+    "dev": "node --watch dev-server.js"
   },
   "dependencies": {
     "nodemailer": "^6.9.16",
