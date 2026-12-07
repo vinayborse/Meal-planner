@@ -1,32 +1,39 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import authHandler from './api/auth.js';
 import recipesHandler from './api/recipes.js';
 import plansHandler from './api/plans.js';
 
 function loadLocalEnvFile(filePath) {
-  if (!fs.existsSync(filePath)) return;
-  const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
-    const eq = line.indexOf('=');
-    if (eq === -1) continue;
-    const key = line.slice(0, eq).trim();
-    let val = line.slice(eq + 1).trim();
-    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-      val = val.slice(1, -1);
+  try {
+    if (!fs.existsSync(filePath)) return;
+    const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      const eq = line.indexOf('=');
+      if (eq === -1) continue;
+      const key = line.slice(0, eq).trim();
+      let val = line.slice(eq + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (key && !(key in process.env)) {
+        process.env[key] = val;
+      }
     }
-    if (key && !(key in process.env)) {
-      process.env[key] = val;
-    }
+  } catch (err) {
+    console.warn('Skipping local env load:', err?.message || err);
   }
 }
 
-loadLocalEnvFile(path.join(process.cwd(), '.env'));
-loadLocalEnvFile(path.join(process.cwd(), '.env.local'));
+if (!process.env.VERCEL && !process.env.VERCEL_ENV) {
+  loadLocalEnvFile(path.join(process.cwd(), '.env'));
+  loadLocalEnvFile(path.join(process.cwd(), '.env.local'));
+}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -39,11 +46,28 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon'
 };
 
-const PUBLIC_DIR = path.join(process.cwd(), 'public');
+function resolvePublicDir() {
+  try {
+    const relativeCandidate = fileURLToPath(new URL('./public', import.meta.url));
+    if (fs.existsSync(relativeCandidate)) return relativeCandidate;
+  } catch (_) {}
+  return path.join(process.cwd(), 'public');
+}
+
+const PUBLIC_DIR = resolvePublicDir();
 const PORT = Number(process.env.PORT || 8080);
 
 function serveStatic(req, res, pathname) {
-  let target = pathname === '/' ? '/index.html' : pathname;
+  let decoded = pathname;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch (_) {
+    res.statusCode = 400;
+    res.end('Bad request');
+    return;
+  }
+
+  let target = decoded === '/' ? '/index.html' : decoded;
   target = path.normalize(target).replace(/^(\.\.[\/\\])+/, '');
   const fullPath = path.join(PUBLIC_DIR, target);
 
@@ -62,17 +86,17 @@ function serveStatic(req, res, pathname) {
   res.setHeader('ETag', etag);
   res.setHeader(
     'Cache-Control',
-    pathname === '/starters.json' ? 'public, max-age=86400' : 'public, max-age=300'
+    decoded === '/starters.json' ? 'public, max-age=86400' : 'public, max-age=300'
   );
 
-  if (req.headers['if-none-match'] === etag) {
+  if (req.headers?.['if-none-match'] === etag) {
     res.statusCode = 304;
     res.end();
     return;
   }
 
   const raw = fs.readFileSync(fullPath);
-  const acceptsGzip = String(req.headers['accept-encoding'] || '').includes('gzip');
+  const acceptsGzip = String(req.headers?.['accept-encoding'] || '').includes('gzip');
   if (acceptsGzip && raw.length >= 1024) {
     res.setHeader('Content-Encoding', 'gzip');
     res.end(zlib.gzipSync(raw));
@@ -81,25 +105,37 @@ function serveStatic(req, res, pathname) {
   }
 }
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-  const pathname = url.pathname;
+export default async function handler(req, res) {
+  try {
+    const url = new URL(req.url || '/', `http://${req.headers?.host || 'localhost'}`);
+    const pathname = url.pathname;
 
-  if (pathname === '/api/auth' || pathname.startsWith('/api/auth/')) {
-    return authHandler(req, res);
+    if (pathname === '/api/auth' || pathname.startsWith('/api/auth/')) {
+      return await authHandler(req, res);
+    }
+    if (pathname === '/api/recipes' || pathname.startsWith('/api/recipes/')) {
+      return await recipesHandler(req, res);
+    }
+    if (pathname === '/api/plans' || pathname.startsWith('/api/plans/')) {
+      return await plansHandler(req, res);
+    }
+
+    return serveStatic(req, res, pathname);
+  } catch (err) {
+    console.error('Server entrypoint error:', err);
+    if (!res.headersSent) {
+      res.statusCode = err?.statusCode || 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ message: err?.message || 'Internal server error' }));
+    } else if (!res.writableEnded) {
+      res.end();
+    }
   }
-  if (pathname === '/api/recipes' || pathname.startsWith('/api/recipes/')) {
-    return recipesHandler(req, res);
-  }
-  if (pathname === '/api/plans' || pathname.startsWith('/api/plans/')) {
-    return plansHandler(req, res);
-  }
+}
 
-  return serveStatic(req, res, pathname);
-});
-
-server.listen(PORT, () => {
-  console.log(`Smart Recipe Planner (Vercel Node server) listening on http://localhost:${PORT}`);
-});
-
-export default server;
+if (!process.env.VERCEL && !process.env.VERCEL_ENV && !process.env.NOW_REGION) {
+  const server = http.createServer(handler);
+  server.listen(PORT, () => {
+    console.log(`Smart Recipe Planner (Vercel Node server) listening on http://localhost:${PORT}`);
+  });
+}
