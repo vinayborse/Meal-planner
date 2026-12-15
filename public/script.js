@@ -134,17 +134,21 @@ document.addEventListener("DOMContentLoaded", async () => {
     const scrollBtn = document.getElementById("scrollTopBtn");
     if (scrollBtn) {
         let scrollTicking = false;
-        let lastScrollVisible = false;
+        let lastScrollVisible = null;
+        const syncScrollBtn = () => {
+            const y = window.scrollY || document.documentElement.scrollTop || 0;
+            const shouldShow = y > 160;
+            if (shouldShow !== lastScrollVisible) {
+                lastScrollVisible = shouldShow;
+                scrollBtn.classList.toggle("visible", shouldShow);
+            }
+        };
+        syncScrollBtn();
         window.addEventListener("scroll", () => {
             if (scrollTicking) return;
             scrollTicking = true;
             requestAnimationFrame(() => {
-                const y = window.scrollY || document.documentElement.scrollTop || 0;
-                const shouldShow = y > 180;
-                if (shouldShow !== lastScrollVisible) {
-                    lastScrollVisible = shouldShow;
-                    scrollBtn.classList.toggle("visible", shouldShow);
-                }
+                syncScrollBtn();
                 scrollTicking = false;
             });
         }, { passive: true });

@@ -1833,6 +1833,86 @@ footer {
 }
 
 /* ==========================================================================
+   QUICK PLAN DAY PICKER DIALOG & BACK TO TOP
+   ========================================================================== */
+.quick-plan-dialog {
+    width: min(92%, 380px);
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--border-light);
+    border-radius: 20px;
+    background: #FFFFFF;
+    box-shadow: var(--shadow-modal);
+}
+
+.quick-plan-shell {
+    padding: 20px 22px 22px;
+}
+
+.quick-plan-days-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+}
+
+.quick-day-btn {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-subtle);
+    color: var(--text-primary);
+    font-family: var(--font-apple);
+    font-size: 0.86rem;
+    font-weight: 700;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.quick-day-btn:hover {
+    background: var(--btn-primary-bg);
+    border-color: var(--btn-primary-bg);
+    color: #FFFFFF;
+}
+
+.quick-day-btn.already-planned {
+    background: #ECFDF5;
+    border-color: #6EE7B7;
+    color: #047857;
+}
+
+.scroll-top-btn {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    z-index: 1040;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.85);
+    background: var(--btn-primary-bg);
+    color: #FFFFFF;
+    box-shadow: 0 8px 22px rgba(234, 88, 12, 0.38);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0;
+    transform: translateY(12px);
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.15s ease;
+}
+
+.scroll-top-btn.visible {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+}
+
+.scroll-top-btn:hover {
+    background: var(--btn-primary-hover);
+}
+
+/* ==========================================================================
    RESPONSIVE BREAKPOINTS & MOBILE-FIRST TOUCH EXPERIENCE
    ========================================================================== */
 @media (hover: none) {
@@ -2262,12 +2342,12 @@ footer {
         padding: 26px 16px calc(86px + env(safe-area-inset-bottom));
     }
     .scroll-top-btn {
-        bottom: calc(74px + env(safe-area-inset-bottom));
+        bottom: calc(76px + env(safe-area-inset-bottom));
         right: 14px;
         left: auto;
         z-index: 1040;
-        width: 42px;
-        height: 42px;
+        width: 44px;
+        height: 44px;
     }
     .toast-notification {
         left: 14px;
@@ -2288,85 +2368,4 @@ footer {
     .hero-actions {
         grid-template-columns: 1fr;
     }
-}
-
-/* ==========================================================================
-   QUICK PLAN DAY PICKER DIALOG & BACK TO TOP
-   ========================================================================== */
-.quick-plan-dialog {
-    width: min(92%, 380px);
-    margin: auto;
-    padding: 0;
-    border: 1px solid var(--border-light);
-    border-radius: 20px;
-    background: #FFFFFF;
-    box-shadow: var(--shadow-modal);
-}
-
-.quick-plan-shell {
-    padding: 20px 22px 22px;
-}
-
-.quick-plan-days-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 8px;
-}
-
-.quick-day-btn {
-    border: 1px solid var(--border-strong);
-    background: var(--bg-subtle);
-    color: var(--text-primary);
-    font-family: var(--font-apple);
-    font-size: 0.86rem;
-    font-weight: 700;
-    padding: 10px 12px;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-
-.quick-day-btn:hover {
-    background: var(--btn-primary-bg);
-    border-color: var(--btn-primary-bg);
-    color: #FFFFFF;
-}
-
-.quick-day-btn.already-planned {
-    background: #ECFDF5;
-    border-color: #6EE7B7;
-    color: #047857;
-}
-
-.scroll-top-btn {
-    position: fixed;
-    bottom: 24px;
-    left: 24px;
-    z-index: 950;
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    border: 1px solid var(--border-strong);
-    background: #1C1917;
-    color: #FFFFFF;
-    box-shadow: 0 10px 24px rgba(28, 25, 23, 0.28);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    opacity: 0;
-    transform: translateY(12px);
-    pointer-events: none;
-    transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.15s ease;
-}
-
-.scroll-top-btn.visible {
-    opacity: 1;
-    transform: translateY(0);
-    pointer-events: auto;
-}
-
-.scroll-top-btn:hover {
-    background: var(--btn-primary-bg);
-    border-color: var(--btn-primary-bg);
 }
