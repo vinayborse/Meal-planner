@@ -133,8 +133,19 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     const scrollBtn = document.getElementById("scrollTopBtn");
     if (scrollBtn) {
+        let scrollTicking = false;
+        let lastScrollVisible = false;
         window.addEventListener("scroll", () => {
-            scrollBtn.classList.toggle("visible", window.scrollY > 520);
+            if (scrollTicking) return;
+            scrollTicking = true;
+            requestAnimationFrame(() => {
+                const shouldShow = window.scrollY > 520;
+                if (shouldShow !== lastScrollVisible) {
+                    lastScrollVisible = shouldShow;
+                    scrollBtn.classList.toggle("visible", shouldShow);
+                }
+                scrollTicking = false;
+            });
         }, { passive: true });
     }
 
@@ -653,6 +664,9 @@ async function fetchRecipes() {
         const response = await fetch(`${RECIPES_API}?scope=custom`, { credentials: 'include' });
         if (response.ok) {
             const custom = await response.json();
+            if (custom.length === 0 && recipes.length === starters.length && renderedRecipeCount > 0) {
+                return;
+            }
             recipes = prepareRecipeIndex([...custom, ...starters]);
             filterRecipes();
             populatePlanSelect();
@@ -755,7 +769,7 @@ document.getElementById("recipeForm").addEventListener("submit", async function(
     }
 });
 
-const RECIPES_PAGE_SIZE = 24;
+const RECIPES_PAGE_SIZE = 12;
 const DEFAULT_RECIPE_IMAGE = "https://images.unsplash.com/photo-1495521821757-a1efb6729352?auto=format&fit=crop&w=600&q=80";
 const FAVORITES_STORAGE_KEY = 'srp_favorites_v1';
 let currentFilteredRecipes = [];
@@ -941,8 +955,10 @@ function buildRecipeCardHtml(r, isHi, idx = 99) {
                 </div>
             </div>
             <div class="recipe-content">
-                <h3 class="recipe-title" style="margin-bottom: 2px;">${escapeHtml(displayName)}</h3>
-                ${subName ? `<span style="font-size:0.83rem; color:var(--text-muted); font-weight:500; margin-bottom:8px; display:block;">${escapeHtml(subName)}</span>` : ''}
+                <div class="recipe-heading-group">
+                    <h3 class="recipe-title">${escapeHtml(displayName)}</h3>
+                    ${subName ? `<span class="recipe-subtitle-hi">${escapeHtml(subName)}</span>` : ''}
+                </div>
                 <div class="badges-row">
                     <span class="badge badge-diet">${escapeHtml(dietLabel)}</span>
                     <span class="badge badge-servings" title="${servingsTitle}"><span class="material-symbols-outlined" aria-hidden="true">group</span> ${servingsText}</span>
@@ -1036,7 +1052,7 @@ function appendMoreRecipes(count = RECIPES_PAGE_SIZE) {
     const end = Math.min(currentFilteredRecipes.length, renderedRecipeCount + count);
     const chunks = [];
     for (let i = renderedRecipeCount; i < end; i++) {
-        chunks.push(buildRecipeCardHtml(currentFilteredRecipes[i], isHi));
+        chunks.push(buildRecipeCardHtml(currentFilteredRecipes[i], isHi, i));
     }
     grid.insertAdjacentHTML('beforeend', chunks.join(''));
     renderedRecipeCount = end;

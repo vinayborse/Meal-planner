@@ -2,12 +2,14 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#FAF8F5">
     <title>Smart Recipe Planner - Sign In &amp; Email Verification</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
-    <link rel="stylesheet" href="style.css?v=20261206g">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Noto+Sans+Devanagari:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL@24,500,0..1&icon_names=account_circle,add,add_circle,add_task,arrow_back,arrow_upward,auto_awesome,badge,bookmark_add,calendar_add_on,calendar_month,casino,check_circle,close,content_copy,delete,delete_forever,download,error,expand_more,favorite,folder_shared,group,info,key,kitchen,local_fire_department,lock,lock_reset,login,logout,mail,manage_accounts,mark_email_read,mark_email_unread,menu_book,password,pause,person,person_add,pin,play_arrow,record_voice_over,restart_alt,restaurant,restaurant_menu,save,schedule,search,send,share,shopping_cart,skillet,stop,tune,verified,verified_user,visibility,visibility_off,volume_off,volume_up&display=swap" />
+    <link rel="stylesheet" href="style.css?v=20261215b">
 
     <style>
         body {
@@ -298,21 +300,72 @@
         }
 
         @media (max-width: 820px) {
+            body {
+                min-height: 100dvh;
+                padding: 16px 12px max(24px, env(safe-area-inset-bottom));
+                align-items: flex-start;
+            }
             .auth-shell {
                 grid-template-columns: 1fr;
                 max-width: 460px;
+                margin: 0 auto;
+                border-radius: 20px;
             }
             .auth-aside {
-                padding: 24px 24px 20px;
+                padding: 20px 20px 18px;
+                gap: 14px;
             }
             .auth-aside h1 {
-                font-size: 1.5rem;
+                font-size: 1.38rem;
+                margin-bottom: 6px;
+            }
+            .auth-aside p {
+                font-size: 0.84rem;
+                margin-bottom: 0;
             }
             .auth-feature-list {
                 display: none;
             }
             .auth-card {
-                padding: 26px 22px;
+                padding: 22px 18px 24px;
+            }
+            .auth-tabs-wrapper {
+                margin-bottom: 18px;
+            }
+            .auth-tab-btn {
+                min-height: 44px;
+                font-size: 0.85rem;
+            }
+            .input-wrapper input {
+                font-size: 16px;
+                min-height: 46px;
+            }
+            .full-width-btn {
+                min-height: 46px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            body {
+                padding: 10px 10px max(20px, env(safe-area-inset-bottom));
+            }
+            .auth-aside p {
+                display: none;
+            }
+            .auth-aside h1 {
+                font-size: 1.24rem;
+                margin-bottom: 0;
+            }
+            .auth-aside-brand {
+                font-size: 1rem;
+            }
+            .otp-input-big {
+                letter-spacing: 0.24em;
+                font-size: 1.05rem !important;
+            }
+            .otp-secondary-row button {
+                flex: 1 1 130px;
+                min-height: 40px;
             }
         }
     </style>
@@ -488,6 +541,6 @@
         </div>
     </div>
 
-    <script src="auth.js?v=20261206g"></script>
+    <script src="auth.js?v=20261215b"></script>
 </body>
 </html>
