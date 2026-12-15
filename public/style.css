@@ -1887,12 +1887,25 @@ footer {
         flex-wrap: nowrap;
         gap: 8px;
     }
-    .brand span:last-child {
-        display: none;
+    .brand {
+        flex: 1;
+        min-width: 0;
+        gap: 8px;
+    }
+    .brand-symbol-badge {
+        width: 34px;
+        height: 34px;
+    }
+    .brand-text {
+        font-size: 0.92rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
     .header-right {
         gap: 6px;
         flex-wrap: nowrap;
+        flex-shrink: 0;
         margin-left: auto;
     }
     .lang-toggle-btn {
@@ -2250,7 +2263,9 @@ footer {
     }
     .scroll-top-btn {
         bottom: calc(74px + env(safe-area-inset-bottom));
-        left: 14px;
+        right: 14px;
+        left: auto;
+        z-index: 1040;
         width: 42px;
         height: 42px;
     }

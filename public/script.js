@@ -139,7 +139,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (scrollTicking) return;
             scrollTicking = true;
             requestAnimationFrame(() => {
-                const shouldShow = window.scrollY > 520;
+                const y = window.scrollY || document.documentElement.scrollTop || 0;
+                const shouldShow = y > 180;
                 if (shouldShow !== lastScrollVisible) {
                     lastScrollVisible = shouldShow;
                     scrollBtn.classList.toggle("visible", shouldShow);
@@ -646,6 +647,9 @@ function switchTab(tab, event) {
 
     if (tab === 'planner') renderPlanner();
     if (tab === 'shopping') generateShoppingList();
+    if (window.innerWidth <= 720) {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+    }
 }
 
 // =============================================================================
